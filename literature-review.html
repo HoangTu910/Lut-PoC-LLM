@@ -1,0 +1,2069 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tổng quan Tăng tốc Học sâu bằng Bảng Tra cứu (LUT-Based DL Acceleration, 2017–2026)</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-subtle: #64748b;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+
+      --primary: #2563eb;
+      --primary-soft: #eff6ff;
+      --primary-border: #bfdbfe;
+
+      --emerald: #059669;
+      --emerald-soft: #ecfdf5;
+      --emerald-border: #a7f3d0;
+
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --amber-border: #fde68a;
+
+      --rose: #e11d48;
+      --rose-soft: #fff1f2;
+      --rose-border: #fecdd3;
+
+      --violet: #7c3aed;
+      --violet-soft: #f5f3ff;
+      --violet-border: #ddd6fe;
+
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
+      --radius: 12px;
+      --sidebar-w: 256px;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --text: #f1f5f9;
+      --text-muted: #cbd5e1;
+      --text-subtle: #94a3b8;
+      --border: #1f2937;
+      --border-strong: #334155;
+
+      --primary: #60a5fa;
+      --primary-soft: rgba(59, 130, 246, 0.14);
+      --primary-border: rgba(96, 165, 250, 0.35);
+
+      --emerald: #34d399;
+      --emerald-soft: rgba(16, 185, 129, 0.14);
+      --emerald-border: rgba(52, 211, 153, 0.35);
+
+      --amber: #fbbf24;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --amber-border: rgba(251, 191, 36, 0.35);
+
+      --rose: #fb7185;
+      --rose-soft: rgba(244, 63, 94, 0.14);
+      --rose-border: rgba(251, 113, 133, 0.35);
+
+      --violet: #a78bfa;
+      --violet-soft: rgba(139, 92, 246, 0.14);
+      --violet-border: rgba(167, 139, 250, 0.35);
+
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.4);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.65;
+      color: var(--text);
+      background: var(--bg);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Layout */
+    .layout {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      z-index: 30;
+    }
+    .brand {
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+    .brand h2 {
+      margin: 0;
+      font-size: 16px;
+      line-height: 1.35;
+      color: var(--text);
+    }
+    .brand p {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: var(--text-subtle);
+    }
+
+    .nav-group-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-subtle);
+      margin: 8px 0 4px 8px;
+    }
+    .nav-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .nav-list a {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 500;
+      transition: background 0.15s, color 0.15s;
+    }
+    .nav-list a:hover,
+    .nav-list a.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+    .nav-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dot-b1 { background: var(--primary); }
+    .dot-b2 { background: var(--emerald); }
+    .dot-b3 { background: var(--amber); }
+
+    .sidebar-actions {
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s;
+      font-family: inherit;
+    }
+    .btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .btn-primary:hover {
+      opacity: 0.92;
+      background: var(--primary);
+      color: #fff;
+    }
+
+    /* Main Content */
+    .main {
+      max-width: 1080px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 32px 36px 80px;
+    }
+
+    /* Hero */
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 30px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 28px;
+    }
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+    }
+    .pill-blue { background: var(--primary-soft); color: var(--primary); border-color: var(--primary-border); }
+    .pill-green { background: var(--emerald-soft); color: var(--emerald); border-color: var(--emerald-border); }
+    .pill-amber { background: var(--amber-soft); color: var(--amber); border-color: var(--amber-border); }
+    .pill-rose { background: var(--rose-soft); color: var(--rose); border-color: var(--rose-border); }
+    .pill-violet { background: var(--violet-soft); color: var(--violet); border-color: var(--violet-border); }
+    .pill-slate { background: var(--surface-alt); color: var(--text-muted); border-color: var(--border); }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: 27px;
+      line-height: 1.28;
+      letter-spacing: -0.02em;
+    }
+    .hero-lead {
+      margin: 0;
+      font-size: 15.5px;
+      color: var(--text-muted);
+    }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 20px;
+    }
+    .kpi {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 15px;
+    }
+    .kpi-val {
+      font-size: 22px;
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+    .kpi-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 4px;
+      line-height: 1.35;
+    }
+    .text-rose { color: var(--rose); }
+    .text-blue { color: var(--primary); }
+    .text-green { color: var(--emerald); }
+    .text-amber { color: var(--amber); }
+    .text-violet { color: var(--violet); }
+
+    /* Sections */
+    section {
+      margin-bottom: 42px;
+      scroll-margin-top: 24px;
+    }
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--border);
+    }
+    .section-head h2 {
+      margin: 0;
+      font-size: 21px;
+      letter-spacing: -0.015em;
+    }
+    .section-sub {
+      font-size: 13px;
+      color: var(--text-subtle);
+    }
+
+    /* Cards & Grids */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      box-shadow: var(--shadow-sm);
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      font-size: 14px;
+    }
+    .callout-rose { background: var(--rose-soft); border-color: var(--rose-border); }
+    .callout-blue { background: var(--primary-soft); border-color: var(--primary-border); }
+    .callout-amber { background: var(--amber-soft); border-color: var(--amber-border); }
+    .callout-green { background: var(--emerald-soft); border-color: var(--emerald-border); }
+    .callout-title {
+      font-weight: 700;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Charts */
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
+    }
+    .chart-title {
+      font-size: 14.5px;
+      font-weight: 700;
+      margin: 0 0 4px;
+    }
+    .chart-sub {
+      font-size: 12.5px;
+      color: var(--text-subtle);
+      margin: 0 0 14px;
+    }
+
+    /* Stacked bar */
+    .stack-row { margin-bottom: 14px; }
+    .stack-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 5px;
+    }
+    .stack-bar {
+      display: flex;
+      height: 28px;
+      border-radius: 7px;
+      overflow: hidden;
+      background: var(--surface-alt);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .stack-seg {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .seg-hp { background: #e11d48; }
+    .seg-snu { background: #f97316; }
+    .seg-stl { background: #10b981; }
+    .seg-other { background: #64748b; }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    /* Horizontal Bars */
+    .hbar-row {
+      display: grid;
+      grid-template-columns: 155px 1fr 78px;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      font-size: 13px;
+    }
+    .hbar-track {
+      height: 22px;
+      background: var(--surface-alt);
+      border-radius: 6px;
+      overflow: hidden;
+      position: relative;
+    }
+    .hbar-fill {
+      height: 100%;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      padding-left: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #fff;
+      white-space: nowrap;
+    }
+    .hbar-val {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      font-size: 13px;
+    }
+
+    /* SVG wrapper */
+    .svg-box {
+      width: 100%;
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+    .svg-box svg {
+      display: block;
+      margin: 0 auto;
+      max-width: 100%;
+      height: auto;
+    }
+
+    /* Filter Toolbar */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .filter-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chip {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.15s;
+      font-family: inherit;
+    }
+    .chip:hover { border-color: var(--primary); color: var(--primary); }
+    .chip.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    /* Paper Cards */
+    .paper-list {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .paper-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
+      scroll-margin-top: 20px;
+    }
+    .paper-card[data-branch="b2"] { border-left-color: var(--emerald); }
+    .paper-card[data-branch="b3"] { border-left-color: var(--amber); }
+
+    .paper-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .paper-title {
+      margin: 0;
+      font-size: 17.5px;
+      line-height: 1.3;
+    }
+    .paper-venue {
+      font-size: 12.5px;
+      color: var(--text-subtle);
+      margin-top: 2px;
+    }
+    .paper-tldr {
+      background: var(--surface-alt);
+      border-radius: 8px;
+      padding: 10px 13px;
+      font-size: 14px;
+      margin-bottom: 14px;
+      border: 1px solid var(--border);
+    }
+    .paper-tldr strong { color: var(--primary); }
+    .paper-card[data-branch="b2"] .paper-tldr strong { color: var(--emerald); }
+    .paper-card[data-branch="b3"] .paper-tldr strong { color: var(--amber); }
+
+    .paper-cols {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .mini-box h4 {
+      margin: 0 0 6px;
+      font-size: 12.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-subtle);
+    }
+    .mini-box ul {
+      margin: 0;
+      padding-left: 17px;
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+    .mini-box li { margin-bottom: 4px; }
+    .mini-box li strong { color: var(--text); }
+
+    .audit-bar {
+      margin-top: 12px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      font-size: 13px;
+      color: var(--text);
+    }
+    .audit-bar.severe {
+      background: var(--rose-soft);
+      border-color: var(--rose-border);
+    }
+
+    details.more {
+      margin-top: 10px;
+      border-top: 1px dashed var(--border);
+      padding-top: 8px;
+    }
+    details.more summary {
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--primary);
+      user-select: none;
+      list-style: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    details.more summary::-webkit-details-marker { display: none; }
+    details.more summary::before {
+      content: "▸";
+      display: inline-block;
+      transition: transform 0.15s;
+    }
+    details.more[open] summary::before { transform: rotate(90deg); }
+    .more-body {
+      margin-top: 10px;
+      font-size: 13.5px;
+      color: var(--text-muted);
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .more-item {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .more-item h5 {
+      margin: 0 0 4px;
+      font-size: 12.5px;
+      color: var(--text);
+    }
+    .more-item p { margin: 0; }
+
+    /* Tables */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.2px;
+    }
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-alt);
+      font-weight: 700;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: var(--surface-alt); }
+    .num { font-variant-numeric: tabular-nums; text-align: center; font-weight: 600; }
+
+    /* Gap cards */
+    .gap-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 10px;
+    }
+    .gap-card.top-pick {
+      border-color: var(--primary);
+      background: linear-gradient(180deg, var(--primary-soft) 0%, var(--surface) 45%);
+    }
+    .gap-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .gap-title {
+      font-weight: 700;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .rank-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 800;
+      background: var(--surface-alt);
+      border: 1px solid var(--border-strong);
+    }
+    .top-pick .rank-badge {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .score-pill {
+      font-weight: 800;
+      font-size: 13px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border-strong);
+      font-variant-numeric: tabular-nums;
+    }
+    .top-pick .score-pill {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .gap-desc {
+      margin: 0 0 8px;
+      font-size: 13.8px;
+      color: var(--text-muted);
+    }
+    .gap-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--text-subtle);
+    }
+
+    /* Thesis Proposal */
+    .thesis-hero {
+      background: linear-gradient(135deg, var(--primary-soft) 0%, var(--violet-soft) 100%);
+      border: 1px solid var(--primary-border);
+      border-radius: 14px;
+      padding: 22px 24px;
+      margin-bottom: 18px;
+    }
+    .thesis-hero h3 {
+      margin: 6px 0 6px;
+      font-size: 19px;
+      line-height: 1.35;
+    }
+    .thesis-en {
+      font-size: 13.5px;
+      font-style: italic;
+      color: var(--text-muted);
+      margin: 0;
+    }
+    .pillar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .pillar-num {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-bottom: 6px;
+    }
+    .pillar h4 {
+      margin: 0 0 6px;
+      font-size: 15px;
+    }
+    .pillar p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+
+    .code-tag {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: var(--text);
+    }
+
+    /* Mobile topbar */
+    .mobile-bar {
+      display: none;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+      .mobile-bar { display: flex; }
+      .sidebar {
+        position: fixed;
+        left: -280px;
+        top: 0;
+        width: 268px;
+        transition: left 0.2s ease;
+        box-shadow: var(--shadow-md);
+      }
+      .sidebar.open { left: 0; }
+      .main { padding: 20px 16px 60px; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .paper-cols, .grid-3, .grid-2, .more-body { grid-template-columns: 1fr; }
+      .hbar-row { grid-template-columns: 120px 1fr 64px; }
+    }
+
+    @media print {
+      .sidebar, .mobile-bar, .toolbar, .sidebar-actions { display: none !important; }
+      .layout { display: block; }
+      .main { max-width: 100%; padding: 0; }
+      .paper-card, .card, .chart-card, .gap-card { break-inside: avoid; box-shadow: none; }
+      details.more { display: block; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="mobile-bar">
+  <strong>LUT-Based DL Review (2017–2026)</strong>
+  <div style="display:flex;gap:8px;">
+    <button class="btn" onclick="toggleTheme()" aria-label="Đổi giao diện">◐ Giao diện</button>
+    <button class="btn" onclick="document.querySelector('.sidebar').classList.toggle('open')">☰ Mục lục</button>
+  </div>
+</div>
+
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <span class="brand-tag">Tổng quan &amp; Luận văn ThS</span>
+      <h2>Tăng tốc Học sâu bằng Bảng Tra cứu (LUT)</h2>
+      <p>8 công trình nền tảng • 2017–2026</p>
+    </div>
+
+    <nav aria-label="Mục lục chính">
+      <div class="nav-group-label">Bức tranh tổng thể</div>
+      <ul class="nav-list">
+        <li><a href="#overview">Tóm tắt &amp; 2 nút thắt lõi</a></li>
+        <li><a href="#branches">3 nhánh kiến trúc &amp; Tiến hóa</a></li>
+      </ul>
+
+      <div class="nav-group-label">8 công trình nền tảng</div>
+      <ul class="nav-list">
+        <li><a href="#p-qlut"><span class="nav-dot dot-b1"></span>1. QLUT (2017)</a></li>
+        <li><a href="#p-lutnn"><span class="nav-dot dot-b1"></span>2. LUT-NN (2023)</a></li>
+        <li><a href="#p-tlmac"><span class="nav-dot dot-b3"></span>3. TLMAC (2024)</a></li>
+        <li><a href="#p-lutdla"><span class="nav-dot dot-b1"></span>4. LUT-DLA (2025)</a></li>
+        <li><a href="#p-tmac"><span class="nav-dot dot-b2"></span>5. T-MAC (2025)</a></li>
+        <li><a href="#p-neuralut"><span class="nav-dot dot-b3"></span>6. NeuraLUT-Asm (2025)</a></li>
+        <li><a href="#p-tenet"><span class="nav-dot dot-b2"></span>7. TENET (2025)</a></li>
+        <li><a href="#p-lutllm"><span class="nav-dot dot-b1"></span>8. LUT-LLM (2026)</a></li>
+      </ul>
+
+      <div class="nav-group-label">Tổng hợp &amp; Đề xuất</div>
+      <ul class="nav-list">
+        <li><a href="#compare">Bảng so sánh &amp; Mức độ giải quyết</a></li>
+        <li><a href="#gaps">7 khoảng trống &amp; Xếp hạng</a></li>
+        <li><a href="#proposal">Đề xuất luận văn: UniLUT-LLM</a></li>
+      </ul>
+    </nav>
+
+    <div class="sidebar-actions">
+      <button class="btn" style="flex:1" onclick="toggleTheme()" id="themeBtn">◐ Tối / Sáng</button>
+      <button class="btn" onclick="window.print()">⎙ In</button>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main">
+
+    <!-- HERO / OVERVIEW -->
+    <section id="overview" class="hero">
+      <div class="hero-meta">
+        <span class="pill pill-blue">Memory-Centric Computing</span>
+        <span class="pill pill-green">8 công trình (2017–2026)</span>
+        <span class="pill pill-rose">Có kiểm toán số liệu độc lập</span>
+        <span class="pill pill-violet">Định hướng: UniLUT-LLM</span>
+      </div>
+      <h1>Tăng tốc Học sâu dựa trên Bảng Tra cứu (LUT-Based DL Acceleration)</h1>
+      <p class="hero-lead">
+        Thay vì thực hiện hàng tỷ phép nhân–cộng số học tốn điện (MAC/DSP), các bộ tăng tốc dựa trên bảng tra cứu (<strong>Lookup Table — LUT</strong>) tính sẵn kết quả và chuyển tính toán thành thao tác <strong>tra bảng trong bộ nhớ</strong>. Tài liệu này tóm gọn bản chất kỹ thuật, kiểm toán độc lập các điểm yếu thực tế của 8 công trình tiêu biểu (2017–2026), chỉ ra 7 khoảng trống nghiên cứu và đề xuất đề tài luận văn thạc sĩ <strong>UniLUT-LLM</strong>.
+      </p>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-val text-blue">3 nhánh</div>
+          <div class="kpi-label">VQ ngoại tuyến • mpGEMM trực tuyến • Logic mềm FPGA</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-val text-rose">62,7% / 69,5%</div>
+          <div class="kpi-label">Diện tích &amp; công suất TENET-ASIC bị nuốt bởi khối Attention FP</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-val text-amber">10,0 bit/w</div>
+          <div class="kpi-label">Lưu trữ Co-VQ của LUT-LLM (gấp 2,5× INT4 → chậm lại ở 32B)</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-val text-green">45,5% DSP</div>
+          <div class="kpi-label">4.930 DSP trên FPGA V80 của LUT-LLM vẫn kẹt cho Attention FP32</div>
+        </div>
+      </div>
+
+      <!-- Two Core Bottlenecks -->
+      <div class="grid-2" style="margin-top:20px;">
+        <div class="chart-card">
+          <div class="chart-title">Nút thắt 1: "Bức tường lõi độ chính xác cao" (TENET-ASIC)</div>
+          <div class="chart-sub">Khi 16 lõi LUT tuyến tính (STL) đã siêu gọn, 4 lõi Attention FP (HP) + SNU trở thành kẻ chi phối toàn chip theo định luật Amdahl.</div>
+
+          <div class="stack-row">
+            <div class="stack-label"><span>Diện tích khuôn chip (91,02 mm²)</span><span class="text-rose">Phi-LUT: 62,7%</span></div>
+            <div class="stack-bar">
+              <div class="stack-seg seg-hp" style="width:50.4%" title="4 lõi HP: 50,4%">50,4%</div>
+              <div class="stack-seg seg-snu" style="width:12.3%" title="SNU: 12,3%">12,3%</div>
+              <div class="stack-seg seg-stl" style="width:11.3%" title="16 lõi STL: 11,3%">11,3%</div>
+              <div class="stack-seg seg-other" style="width:26.0%" title="Đệm, TWD, ĐK: 26,0%">26,0%</div>
+            </div>
+          </div>
+
+          <div class="stack-row" style="margin-bottom:6px;">
+            <div class="stack-label"><span>Tổng công suất (5,69 W)</span><span class="text-rose">Phi-LUT: 69,5%</span></div>
+            <div class="stack-bar">
+              <div class="stack-seg seg-hp" style="width:58.3%" title="4 lõi HP: 58,3%">58,3%</div>
+              <div class="stack-seg seg-snu" style="width:11.2%" title="SNU: 11,2%">11,2%</div>
+              <div class="stack-seg seg-stl" style="width:11.8%" title="16 lõi STL: 11,8%">11,8%</div>
+              <div class="stack-seg seg-other" style="width:18.7%" title="Đệm, TWD, ĐK: 18,7%">18,7%</div>
+            </div>
+          </div>
+
+          <div class="legend">
+            <span class="legend-item"><span class="swatch seg-hp"></span>4 lõi HP (Attention)</span>
+            <span class="legend-item"><span class="swatch seg-snu"></span>SNU (Softmax/Norm)</span>
+            <span class="legend-item"><span class="swatch seg-stl"></span>16 lõi STL (LUT tuyến tính)</span>
+            <span class="legend-item"><span class="swatch seg-other"></span>Đệm, TWD &amp; khác</span>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-title">Nút thắt 2: Nghịch lý phình lưu trữ ngoài chip (Bit/tham số)</div>
+          <div class="chart-sub">Co-VQ của LUT-LLM tốn 1,0 B bảng 2D + 0,25 B chỉ số = 10,0 bit/tham số, khiến hiệu năng tụt xuống 0,8× A100 INT4 khi lên mô hình 32B.</div>
+
+          <div class="hbar-row">
+            <span>TENET (5 trit/B)</span>
+            <div class="hbar-track"><div class="hbar-fill" style="width:16%;background:#10b981;"></div></div>
+            <span class="hbar-val text-green">1,6 bit</span>
+          </div>
+          <div class="hbar-row">
+            <span>T-MAC (2-bit)</span>
+            <div class="hbar-track"><div class="hbar-fill" style="width:20%;background:#059669;"></div></div>
+            <span class="hbar-val text-green">2,0 bit</span>
+          </div>
+          <div class="hbar-row">
+            <span>INT4 chuẩn (Marlin)</span>
+            <div class="hbar-track"><div class="hbar-fill" style="width:40%;background:#64748b;"></div></div>
+            <span class="hbar-val">4,0 bit</span>
+          </div>
+          <div class="hbar-row">
+            <span><strong>UniLUT-LLM (mục tiêu)</strong></span>
+            <div class="hbar-track"><div class="hbar-fill" style="width:50%;background:#2563eb;">Nén 4b + Mirror</div></div>
+            <span class="hbar-val text-blue">4–6 bit</span>
+          </div>
+          <div class="hbar-row" style="margin-bottom:0;">
+            <span><strong>LUT-LLM Co-VQ</strong></span>
+            <div class="hbar-track"><div class="hbar-fill" style="width:100%;background:#e11d48;">Gấp 2,5× INT4 (chậm ở 32B)</div></div>
+            <span class="hbar-val text-rose">10,0 bit</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="callout callout-amber" style="margin-top:16px;">
+        <div class="callout-title">⚠ Lưu ý về chất lượng bằng chứng trong các bài báo gốc</div>
+        Nhiều công trình thiếu số đo vật lý cốt lõi: <strong>TLMAC</strong> không báo cáo độ trễ/FPS/năng lượng; <strong>NeuraLUT-Assemble</strong> không có công suất/năng lượng và tổng hợp OOC ở 1,47 GHz; <strong>TENET</strong> thiếu tài nguyên FPGA chi tiết; <strong>LUT-LLM</strong> thiếu phương pháp đo công suất bo mạch V80; <strong>LUT-NN</strong> chỉ đối chiếu với FP32 thay vì INT8. Mọi so sánh bên dưới đều đã được hiệu chuẩn theo đúng dữ liệu kiểm toán.
+      </div>
+    </section>
+
+    <!-- 3 BRANCHES & EVOLUTION -->
+    <section id="branches">
+      <div class="section-head">
+        <h2>3 nhánh kiến trúc &amp; Tiến trình phát triển (2017–2026)</h2>
+        <span class="section-sub">Cùng gọi là "LUT", nhưng khác hẳn thời điểm dựng bảng và cách dùng chỉ mục</span>
+      </div>
+
+      <div class="grid-3" style="margin-bottom:16px;">
+        <div class="card" style="border-top:3px solid var(--primary);">
+          <span class="pill pill-blue" style="margin-bottom:8px;">Nhánh 1 • Tính bảng ngoại tuyến</span>
+          <h3 style="margin:0 0 6px;font-size:16px;">Lượng tử hóa không gian đặc trưng (VQ/PQ)</h3>
+          <p style="margin:0 0 8px;font-size:13.5px;color:var(--text-muted);">
+            <strong>Cách hoạt động:</strong> Gom véc-tơ kích hoạt về tâm cụm gần nhất → tra tích <i>tâm cụm × trọng số</i> đã tính sẵn trước đó.
+          </p>
+          <p style="margin:0;font-size:13px;color:var(--text-subtle);">
+            <strong>Chuỗi:</strong> QLUT → LUT-NN → LUT-DLA → LUT-LLM.<br/>
+            <strong>Đánh đổi:</strong> Nén được &lt;1-bit, nhưng xấp xỉ phi tuyến và dễ phình bảng ngoài chip (10 bit/w).
+          </p>
+        </div>
+
+        <div class="card" style="border-top:3px solid var(--emerald);">
+          <span class="pill pill-green" style="margin-bottom:8px;">Nhánh 2 • Tính bảng trực tuyến</span>
+          <h3 style="margin:0 0 6px;font-size:16px;">Nhân ma trận hỗn hợp độ chính xác (mpGEMM)</h3>
+          <p style="margin:0 0 8px;font-size:13.5px;color:var(--text-muted);">
+            <strong>Cách hoạt động:</strong> Lúc chạy, tính sẵn các tổ hợp cộng/trừ của nhóm kích hoạt → dùng chính <i>bit trọng số</i> làm chỉ mục tra bảng.
+          </p>
+          <p style="margin:0;font-size:13px;color:var(--text-subtle);">
+            <strong>Chuỗi:</strong> T-MAC (CPU biên) → TENET (FPGA/ASIC tam phân).<br/>
+            <strong>Đánh đổi:</strong> Bảo toàn toán học, trọng số siêu nhẹ (1,6–2b), nhưng vẫn cần lõi FP riêng cho Attention.
+          </p>
+        </div>
+
+        <div class="card" style="border-top:3px solid var(--amber);">
+          <span class="pill pill-amber" style="margin-bottom:8px;">Nhánh 3 • Đóng cứng trong bitstream</span>
+          <h3 style="margin:0 0 6px;font-size:16px;">Nhúng cứng vào logic mềm FPGA (LUT-6)</h3>
+          <p style="margin:0 0 8px;font-size:13.5px;color:var(--text-muted);">
+            <strong>Cách hoạt động:</strong> Đóng băng trọng số thành bảng chân trị của phần tử LUT-6 → dùng trực tiếp <i>bit kích hoạt</i> làm chân địa chỉ.
+          </p>
+          <p style="margin:0;font-size:13px;color:var(--text-subtle);">
+            <strong>Đại diện:</strong> TLMAC (ResNet-18 3b) &amp; NeuraLUT-Assemble (MLP).<br/>
+            <strong>Đánh đổi:</strong> 0 đọc trọng số từ DRAM, độ trễ 1,4 ns, nhưng tắc đi dây và không mở rộng lên LLM.
+          </p>
+        </div>
+      </div>
+
+      <!-- Evolution SVG -->
+      <div class="svg-box">
+        <svg viewBox="0 0 940 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sơ đồ tiến hóa 3 nhánh LUT 2017–2026 hội tụ về UniLUT-LLM">
+          <defs>
+            <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+            </marker>
+            <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
+            </marker>
+            <marker id="arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/>
+            </marker>
+            <marker id="arr-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed"/>
+            </marker>
+          </defs>
+
+          <!-- Wave background columns -->
+          <rect x="10" y="10" width="154" height="280" rx="8" fill="var(--surface-alt)" opacity="0.55"/>
+          <rect x="174" y="10" width="162" height="280" rx="8" fill="var(--surface-alt)" opacity="0.35"/>
+          <rect x="346" y="10" width="188" height="280" rx="8" fill="var(--surface-alt)" opacity="0.55"/>
+          <rect x="544" y="10" width="178" height="280" rx="8" fill="var(--surface-alt)" opacity="0.35"/>
+          <rect x="734" y="10" width="196" height="280" rx="10" fill="var(--violet-soft)" stroke="var(--violet-border)" stroke-dasharray="5 3"/>
+
+          <!-- Wave headers -->
+          <text x="87" y="30" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--text-subtle)">Làn sóng 1 (2017)</text>
+          <text x="255" y="30" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--text-subtle)">Làn sóng 2 (2023–24)</text>
+          <text x="440" y="30" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--text-subtle)">Làn sóng 3 (2025)</text>
+          <text x="633" y="30" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--text-subtle)">Làn sóng 4 (2025–26)</text>
+          <text x="832" y="30" text-anchor="middle" font-size="11.5" font-weight="800" fill="var(--violet)">Định hướng kế tiếp</text>
+
+          <!-- Branch 1 nodes -->
+          <g>
+            <rect x="20" y="52" width="134" height="58" rx="8" fill="var(--primary-soft)" stroke="var(--primary)" stroke-width="1.5"/>
+            <text x="87" y="75" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">QLUT (2017)</text>
+            <text x="87" y="94" text-anchor="middle" font-size="10.5" fill="var(--text-muted)">Phân ngăn CDF (v=1)</text>
+
+            <rect x="184" y="52" width="142" height="58" rx="8" fill="var(--primary-soft)" stroke="var(--primary)" stroke-width="1.5"/>
+            <text x="255" y="75" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">LUT-NN (2023)</text>
+            <text x="255" y="94" text-anchor="middle" font-size="10.5" fill="var(--text-muted)">Soft-PQ + SIMD CPU</text>
+
+            <rect x="360" y="52" width="160" height="58" rx="8" fill="var(--primary-soft)" stroke="var(--primary)" stroke-width="1.5"/>
+            <text x="440" y="75" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">LUT-DLA (2025)</text>
+            <text x="440" y="94" text-anchor="middle" font-size="10.5" fill="var(--text-muted)">LUTBoost • ASIC 28nm</text>
+
+            <rect x="556" y="52" width="154" height="58" rx="8" fill="var(--primary-soft)" stroke="var(--primary)" stroke-width="1.8"/>
+            <text x="633" y="75" text-anchor="middle" font-size="12.5" font-weight="800" fill="var(--text)">LUT-LLM (2026)</text>
+            <text x="633" y="94" text-anchor="middle" font-size="10.5" fill="var(--text-muted)">Co-VQ • Qwen 1.7B V80</text>
+          </g>
+
+          <!-- Branch 1 arrows -->
+          <line x1="154" y1="81" x2="180" y2="81" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <line x1="326" y1="81" x2="356" y2="81" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <line x1="520" y1="81" x2="552" y2="81" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arr-b)"/>
+
+          <!-- Branch 2 nodes -->
+          <g>
+            <rect x="360" y="136" width="160" height="58" rx="8" fill="var(--emerald-soft)" stroke="var(--emerald)" stroke-width="1.5"/>
+            <text x="440" y="159" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">T-MAC (2025)</text>
+            <text x="440" y="178" text-anchor="middle" font-size="10.5" fill="var(--text-muted)">Bit-serial LLM • CPU</text>
+
+            <rect x="556" y="136" width="154" height="58" rx="8" fill="var(--emerald-soft)" stroke="var(--emerald)" stroke-width="1.8"/>
+            <text x="633" y="159" text-anchor="middle" font-size="12.5" font-weight="800" fill="var(--text)">TENET (2025)</text>
+            <text x="633" y="178" text-anchor="middle" font-size="10.5" fill="var(--text-muted)">Tam phân 1,6b + LPSA</text>
+          </g>
+          <line x1="520" y1="165" x2="552" y2="165" stroke="#059669" stroke-width="1.6" marker-end="url(#arr-g)"/>
+
+          <!-- Branch 3 nodes -->
+          <g>
+            <rect x="184" y="218" width="142" height="58" rx="8" fill="var(--amber-soft)" stroke="var(--amber)" stroke-width="1.5"/>
+            <text x="255" y="241" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">TLMAC (2024)</text>
+            <text x="255" y="260" text-anchor="middle" font-size="10.5" fill="var(--text-muted)">ResNet-18 3b • LUT-6</text>
+
+            <rect x="358" y="218" width="164" height="58" rx="8" fill="var(--amber-soft)" stroke="var(--amber)" stroke-width="1.5"/>
+            <text x="440" y="241" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">NeuraLUT-Asm (2025)</text>
+            <text x="440" y="260" text-anchor="middle" font-size="10.5" fill="var(--text-muted)">Cây L-LUT • 1,4–5,7 ns</text>
+          </g>
+          <line x1="326" y1="247" x2="354" y2="247" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-a)"/>
+
+          <!-- Convergence box: UniLUT-LLM -->
+          <rect x="748" y="62" width="168" height="184" rx="10" fill="var(--surface)" stroke="var(--violet)" stroke-width="2"/>
+          <text x="832" y="90" text-anchor="middle" font-size="14" font-weight="800" fill="var(--violet)">UniLUT-LLM</text>
+          <text x="832" y="113" text-anchor="middle" font-size="11" fill="var(--text)">• AA-CoVQ cho QKᵀ/AV</text>
+          <text x="832" y="132" text-anchor="middle" font-size="11" fill="var(--text)">• Nén KV cache 2–3 bit</text>
+          <text x="832" y="151" text-anchor="middle" font-size="11" fill="var(--text)">• Nén 2D-LUT 4–6b/w</text>
+          <text x="832" y="170" text-anchor="middle" font-size="11" fill="var(--text)">• Dùng chung BPCSU</text>
+          <text x="832" y="189" text-anchor="middle" font-size="11" fill="var(--text)">&amp; 2D-PSum (2 chế độ)</text>
+          <text x="832" y="220" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--rose)">Phá tường HP &amp; 10b/w</text>
+
+          <!-- Converging arrows -->
+          <path d="M 710 81 C 728 81, 728 114, 744 120" fill="none" stroke="#7c3aed" stroke-width="1.8" marker-end="url(#arr-v)"/>
+          <path d="M 710 165 L 744 165" fill="none" stroke="#7c3aed" stroke-width="1.8" marker-end="url(#arr-v)"/>
+        </svg>
+      </div>
+    </section>
+
+    <!-- 8 PAPERS -->
+    <section id="papers">
+      <div class="section-head">
+        <h2>Phân tích gọn 8 công trình nền tảng</h2>
+        <span class="section-sub">Lọc theo nhánh hoặc mở rộng từng thẻ để xem kiến trúc và hướng mở chi tiết</span>
+      </div>
+
+      <div class="toolbar">
+        <div class="filter-group" id="branchFilters">
+          <button class="chip active" data-filter="all">Tất cả (8)</button>
+          <button class="chip" data-filter="b1">Nhánh 1: VQ/PQ (4)</button>
+          <button class="chip" data-filter="b2">Nhánh 2: mpGEMM (2)</button>
+          <button class="chip" data-filter="b3">Nhánh 3: Logic mềm FPGA (2)</button>
+        </div>
+        <button class="btn" id="toggleAllBtn" onclick="toggleAllDetails()">Mở rộng tất cả chi tiết</button>
+      </div>
+
+      <div class="paper-list" id="paperList">
+
+        <!-- 1. QLUT -->
+        <article class="paper-card" id="p-qlut" data-branch="b1">
+          <div class="paper-top">
+            <div>
+              <h3 class="paper-title">1. QLUT — Raha &amp; Raghunathan (2017)</h3>
+              <div class="paper-venue">Đại học Purdue • ACM TECS / CASES 2017 • ASIC 45 nm</div>
+            </div>
+            <span class="pill pill-blue">Nhánh 1 • Tiền đề VQ</span>
+          </div>
+          <div class="paper-tldr">
+            <strong>Hiểu nhanh:</strong> Thay bộ nhân/trừ–nhân bằng bảng tra cứu 2D nhỏ gọn bằng cách gom các giá trị đầu vào thành ít "ngăn" (<span class="code-tag">vbins</span>) chia theo phân phối xác suất tích lũy (CDF) — vùng dữ liệu xuất hiện dày đặc chia mịn, vùng hiếm gặp gom chung.
+          </div>
+          <div class="paper-cols">
+            <div class="mini-box">
+              <h4>Vấn đề &amp; Giải pháp</h4>
+              <ul>
+                <li>Hàm <i>l</i><sub>2</sub>-norm &amp; tích vô hướng chiếm <strong>71% thời gian</strong> và <strong>81% năng lượng</strong>; bảng LUT 8×8-bit chính xác phình tới 65.536 mục.</li>
+                <li>Hiệu chuẩn CDF trên CPU tạo bảng <i>N<sub>i</sub> × N<sub>r</sub></i> theo giới hạn lỗi <i>Q</i> (1% / 2,5% / 5%), nạp vào mảng thanh ghi có <strong>power-gating</strong>.</li>
+              </ul>
+            </div>
+            <div class="mini-box">
+              <h4>Kết quả chính (9 chuẩn, 45 nm)</h4>
+              <ul>
+                <li>Thu gọn bảng <strong>16×–2.622×</strong> (CNN: 1.024×; MLP-P: 256×).</li>
+                <li>Tiết kiệm năng lượng toàn ứng dụng: <strong>46%</strong> (&lt;1%), <strong>52%</strong> (&lt;2,5%), <strong>62%</strong> (&lt;5%).</li>
+                <li>Tăng tốc siêu nhân <strong>1,21×–1,45×</strong>; bản giải mã tĩnh tiết kiệm thêm 12%–15%.</li>
+              </ul>
+            </div>
+            <div class="mini-box">
+              <h4>Điểm mạnh &amp; Hạn chế</h4>
+              <ul>
+                <li><strong>Mạnh:</strong> Tổng quát mọi hàm/định dạng; chỉnh động chất lượng–năng lượng lúc chạy.</li>
+                <li><strong>Yếu:</strong> Chỉ lượng tử hóa từng phần tử (<i>v</i> = 1, vẫn cần đủ <i>D</i> lần tra cứu); hàm tìm ngăn <span class="code-tag">conv_vec</span> chạy phần mềm CPU <i>O</i>(<i>N</i>).</li>
+              </ul>
+            </div>
+          </div>
+          <div class="audit-bar">
+            <strong>Kiểm toán:</strong> Ở SOBEL và CNN mức &lt;1%, mạch giải mã thanh ghi đôi khi tăng diện tích/độ trễ so với bộ nhân gốc; chưa có QAT cho mạng sâu; các biểu đồ không in số liệu riêng lẻ cho CNN/MLP-P.
+          </div>
+          <details class="more">
+            <summary>Xem kiến trúc hệ thống &amp; khoảng trống nghiên cứu</summary>
+            <div class="more-body">
+              <div class="more-item">
+                <h5>Kiến trúc SoC</h5>
+                <p>Lõi vô hướng (1 GHz, 370 mW) chạy hiệu chuẩn định kỳ (~5% thời gian) và truyền chỉ số ngăn gọn (ví dụ 3-bit thay vì 8-bit) qua FIFO Streaming Memory vào mảng thanh ghi QLUT + bộ cộng dồn.</p>
+              </div>
+              <div class="more-item">
+                <h5>Khoảng trống để lại</h5>
+                <p>Mở rộng sang lượng tử hóa véc-tơ nhiều chiều (<i>v</i> &gt; 1), tìm ngăn song song bằng phần cứng và tái tích hợp cơ chế điều chỉnh động theo đầu vào vào LLM hiện đại.</p>
+              </div>
+            </div>
+          </details>
+        </article>
+
+        <!-- 2. LUT-NN -->
+        <article class="paper-card" id="p-lutnn" data-branch="b1">
+          <div class="paper-top">
+            <div>
+              <h3 class="paper-title">2. LUT-NN — Tang et al. (2023)</h3>
+              <div class="paper-venue">ĐH Chiết Giang, Microsoft Research, ĐH Thanh Hoa • ACM MobiCom 2023 • CPU ARM/x86</div>
+            </div>
+            <span class="pill pill-blue">Nhánh 1 • Học tâm cụm khả vi</span>
+          </div>
+          <div class="paper-tldr">
+            <strong>Hiểu nhanh:</strong> Khắc phục sụp đổ độ chính xác của MADDNESS (-80% trên ResNet) bằng kỹ thuật <strong>Soft-PQ</strong> giúp học trực tiếp tâm cụm qua lan truyền ngược, rồi biến thao tác tra bảng thành lệnh xáo trộn thanh ghi SIMD (<span class="code-tag">NEON.TBL</span> / <span class="code-tag">PSHUFB</span>) chạy nhanh trên CPU thường.
+          </div>
+          <div class="paper-cols">
+            <div class="mini-box">
+              <h4>Giải pháp cốt lõi</h4>
+              <ul>
+                <li><strong>Soft-PQ:</strong> Truyền xuôi dùng <span class="code-tag">argmin</span> rời rạc; truyền ngược thay bằng <span class="code-tag">softmax</span> có <strong>nhiệt độ học được</strong> từng lớp nối qua <span class="code-tag">stop-gradient</span>.</li>
+                <li>Lượng tử hóa bảng tra cứu xuống <strong>INT8</strong> (QAT); đặt <i>K</i> = 16 để 16 mục INT8 vừa khít 1 thanh ghi SIMD 128-bit.</li>
+              </ul>
+            </div>
+            <div class="mini-box">
+              <h4>Kết quả (Pixel 4/6, i7, Xeon)</h4>
+              <ul>
+                <li>Vượt MADDNESS <strong>+66%–92%</strong>; ImageNet giảm 0,29–2,42 pp; BERT (GLUE) giảm TB 1,9 pp.</li>
+                <li>Giảm FLOPs ≤16×, kích thước ≤7×, bộ nhớ ≤6,49×; tăng tốc đầu-cuối <strong>1,3×–4,23×</strong> (CNN) &amp; <strong>5,6×–6,8×</strong> (BERT).</li>
+                <li>Đòn bẩy lớn nhất trên CPU: lệnh SIMD shuffle cắt <strong>44,6%</strong> thời gian chạy.</li>
+              </ul>
+            </div>
+            <div class="mini-box">
+              <h4>Hạn chế chính</h4>
+              <ul>
+                <li><strong>Không thay được lớp đầu nhạy cảm:</strong> Phải giữ nguyên Conv1 (CNN) và <strong>6 lớp đầu của BERT</strong> (thay 2–3 lớp đầu tụt 80%).</li>
+                <li>Chưa LUT hóa được lớp chú ý <i>QK</i><sup>T</sup>/<i>AV</i>; vẫn tốn phép nhân tính khoảng cách <i>L</i><sub>2</sub> và bị khóa cứng <i>K</i> = 16.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="audit-bar severe">
+            <strong>Kiểm toán phát hiện 2 lỗi đánh giá:</strong> (1) Văn bản tuyên bố giảm công suất <strong>15%–41,7%</strong>, nhưng tính chuẩn trên Bảng 6 công suất TB chỉ giảm <strong>10,3%–29,7%</strong> (2,9→2,6 W; 3,7→2,6 W). (2) Dùng bảng <strong>INT8</strong> nhưng chỉ so tốc độ/năng lượng với ONNX Runtime &amp; TVM chạy <strong>FP32</strong>, phóng đại lợi ích.
+          </div>
+          <details class="more">
+            <summary>Xem đường ống SIMD 4 bước &amp; khoảng trống nghiên cứu</summary>
+            <div class="more-body">
+              <div class="more-item">
+                <h5>Đường ống CPU 4 tối ưu hóa</h5>
+                <p>❶ Centroid-Stationary (giữ bộ mã ≤288 KB trong L2, -18,5%) → ❷ Intra-Codebook Parallelism (-16,4%) → ❸ SIMD Shuffle <span class="code-tag">TBL/PSHUFB</span> (-44,6%) → ❹ Cộng dồn INT16→INT32 (-4,1%).</p>
+              </div>
+              <div class="more-item">
+                <h5>Khoảng trống để lại</h5>
+                <p>Phần cứng tra cứu chuyên dụng; thay thế phép chú ý <i>QK</i><sup>T</sup>/<i>AV</i> bằng bảng tích giữa các tâm cụm; đưa hàm băm cây quyết định vào lan truyền ngược; dùng bảng INT4.</p>
+              </div>
+            </div>
+          </details>
+        </article>
+
+        <!-- 3. TLMAC -->
+        <article class="paper-card" id="p-tlmac" data-branch="b3">
+          <div class="paper-top">
+            <div>
+              <h3 class="paper-title">3. TLMAC — Gerlinghoff et al. (2024)</h3>
+              <div class="paper-venue">IHPC A*STAR &amp; NUS • ACM/SIGDA FPGA 2024 • AMD Xilinx XCVU13P</div>
+            </div>
+            <span class="pill pill-amber">Nhánh 3 • Logic mềm FPGA</span>
+          </div>
+          <div class="paper-tldr">
+            <strong>Hiểu nhanh:</strong> Biên dịch <strong>bảo toàn chính xác toán học</strong> mạng QNN 2–4 bit (N2UQ) trực tiếp vào bảng chân trị LUT-6 trên FPGA để xóa bỏ băng thông đọc trọng số — đưa trọn 8 khối ResNet-18 3-bit lên 1 chip FPGA duy nhất.
+          </div>
+          <div class="paper-cols">
+            <div class="mini-box">
+              <h4>3 kỹ thuật chính</h4>
+              <ul>
+                <li><strong>Hybrid Bit-Serial MAC:</strong> Nhóm <i>G</i> = 3 trọng số khớp bộ lọc 3×3; tận dụng 3 chân dư của LUT-6 làm tín hiệu chọn <strong>8 cụm trọng số</strong>.</li>
+                <li><strong>Spectral Clustering (Cluster QR):</strong> Gom bước tuần tự dùng chung nhóm trọng số.</li>
+                <li><strong>Simulated Annealing:</strong> Giảm &gt;50% dây nối MUX.</li>
+              </ul>
+            </div>
+            <div class="mini-box">
+              <h4>Kết quả (XCVU13P @ 200 MHz)</h4>
+              <ul>
+                <li><strong>ResNet-18 3-bit:</strong> Đạt <strong>71,94%</strong> ImageNet (vừa 1 chip: 706,1k LUT, 253,7k FF, 978 BRAM; 9,2 W động + 3,2 W tĩnh).</li>
+                <li>Giảm <strong>6,0×–12,2× LUT</strong> và tăng <strong>+16–19,5 pp</strong> độ chính xác so với LogicShrinkage (1-bit).</li>
+              </ul>
+            </div>
+            <div class="mini-box">
+              <h4>Hạn chế chính</h4>
+              <ul>
+                <li>Bản <strong>4-bit thất bại đi dây</strong> (tắc nghẽn mức 5 ở Khối 8) dù đã khoanh PBlock thủ công.</li>
+                <li>Mật độ ghép cụm thực tế mới đạt <strong>1,01–1,86 / 8</strong>.</li>
+                <li>Trọng số đóng cứng vào bitstream; Conv1 &amp; FC cuối đẩy về Host PC; chỉ khớp cửa sổ 1×3.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="audit-bar severe">
+            <strong>Kiểm toán thiếu hụt nghiêm trọng:</strong> Toàn bộ bài báo <strong>không công bố độ trễ (ms), thông lượng (FPS/TOPS) hay năng lượng/ảnh</strong>; độ chính xác lấy từ phần mềm N2UQ và công suất chỉ dựa trên ước lượng mặc định của Vivado.
+          </div>
+          <details class="more">
+            <summary>Xem chi tiết kiến trúc TLMAC PE &amp; khoảng trống</summary>
+            <div class="more-body">
+              <div class="more-item">
+                <h5>Kiến trúc Dataflow + Nối tiếp-bit</h5>
+                <p>Mỗi lớp là 1 TLMAC PE (FSM + Kho LUT-6 + BRAM chọn cụm + MUX tĩnh + Shift-Accumulators cập nhật 3 hàng song song). BatchNorm và skip-connection chạy FP32 trên DSP nhàn rỗi (12 DSP/khối).</p>
+              </div>
+              <div class="more-item">
+                <h5>Khoảng trống để lại</h5>
+                <p>Tối ưu phân cụm–đi dây có nhận thức ranh giới SLR/CLB cho bản 4-bit; gập thời gian/tái nạp động LUTRAM; bổ sung đo thông lượng thực tế so với FINN.</p>
+              </div>
+            </div>
+          </details>
+        </article>
+
+        <!-- 4. LUT-DLA -->
+        <article class="paper-card" id="p-lutdla" data-branch="b1">
+          <div class="paper-top">
+            <div>
+              <h3 class="paper-title">4. LUT-DLA — Li et al. (2025)</h3>
+              <div class="paper-venue">Microsoft Research, UCAS, NTU • IEEE HPCA 2025 • ASIC 28 nm FD-SOI</div>
+            </div>
+            <span class="pill pill-blue">Nhánh 1 • Đồng thiết kế ASIC &lt;1-bit</span>
+          </div>
+          <div class="paper-tldr">
+            <strong>Hiểu nhanh:</strong> Phá trần 1-bit của lượng tử hóa vô hướng bằng khung đồng thiết kế trọn bộ: bộ sinh ASIC Chisel có bộ nhớ trên chip siêu nhỏ (<strong>17,3 KB</strong>), thuật toán <strong>LUTBoost</strong> chạy khoảng cách không phép nhân (<i>L</i><sub>1</sub>/Chebyshev), và công cụ <strong>Co-DSE</strong>.
+          </div>
+          <div class="paper-cols">
+            <div class="mini-box">
+              <h4>3 trụ cột kỹ thuật</h4>
+              <ul>
+                <li><strong>LUTBoost 3 pha:</strong> Hiệu chuẩn tâm cụm trước (khóa trọng số) rồi mới huấn luyện chung + STE + mất mát hai vế <i>L</i><sub>re</sub> kéo <i>L</i><sub>1</sub> sát <i>L</i><sub>2</sub> (chênh 0,25–0,46%).</li>
+                <li><strong>LUT-Stationary (N→K→M):</strong> Giữ PSum LUT trên chip, giảm <strong>658× SRAM</strong> so với PQA.</li>
+                <li><strong>2 miền xung nhịp:</strong> Tách CCM (chuỗi dPE) &amp; IMM qua FIFO bất đồng bộ.</li>
+              </ul>
+            </div>
+            <div class="mini-box">
+              <h4>Kết quả (28 nm @ 300 MHz)</h4>
+              <ul>
+                <li><strong>Design 3 (3,64 mm², 496 mW):</strong> Đạt <strong>759,5 GOPS/mm²</strong> (+1,5×–146,1×) và <strong>5,6 GOPS/mW</strong> (+1,4×–7,0×).</li>
+                <li>Độ chính xác giảm 0,1–3,8% (CNN) và 1,4–3,0% trên BERT / OPT-125M.</li>
+                <li>Nhanh hơn PQA 1,66×; tiết kiệm năng lượng 11,5× vs NVDLA-Large.</li>
+              </ul>
+            </div>
+            <div class="mini-box">
+              <h4>Hạn chế khi lên LLM lớn</h4>
+              <ul>
+                <li>Bảng Act-VQ chỉ lượng tử hóa kích hoạt phình tới <strong>16× trọng số FP16</strong> trên LLM.</li>
+                <li>Chuỗi dPE đơn chịu độ trễ khởi động lớn ở pha giải mã đơn token (<i>M</i> = 1).</li>
+                <li>Chuyển đổi LLM &gt;1B tốn &gt;1.000 giờ A100.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="audit-bar severe">
+            <strong>Kiểm toán phát hiện lỗi lớn:</strong> (1) Đánh giá BERT <strong>bỏ qua hoàn toàn Self-Attention &amp; LayerNorm</strong> (nên mốc nhanh 72× không phải đầu-cuối). (2) Bảng VI sai số học: cột <span class="code-tag">eLUT-NN</span> chưa định nghĩa có trung bình thực <strong>83,27</strong> chứ không phải <strong>76,9</strong> (lệch 6,37 pp). (3) Văn bản nhầm diện tích Design 2 là 1/7 NVDLA-Large (thực là ~1/3,2), kèm nhiều lỗi in công thức/Thuật toán 2.
+          </div>
+          <details class="more">
+            <summary>Xem chi tiết kiến trúc CCM/IMM &amp; khoảng trống</summary>
+            <div class="more-body">
+              <div class="more-item">
+                <h5>Kiến trúc 2 miền xung nhịp</h5>
+                <p>CCM chạy xung nhịp cao hơn để tìm tâm cụm cấp chỉ số cho nhiều IMM chạy xung nhịp thấp hơn. Dùng BF16 tính khoảng cách + INT8 LUT giảm 4× diện tích với tổn thất &lt;1%. Softmax/LayerNorm đẩy sang CPU/SFU ngoài.</p>
+              </div>
+              <div class="more-item">
+                <h5>Khoảng trống để lại</h5>
+                <p>Nén bảng ngoài chip bằng Co-VQ; tìm tâm cụm song song chống đình trệ khi <i>M</i> = 1; tích hợp đầy đủ lớp chú ý; hạ thời gian chuyển đổi LUTBoost.</p>
+              </div>
+            </div>
+          </details>
+        </article>
+
+        <!-- 5. T-MAC -->
+        <article class="paper-card" id="p-tmac" data-branch="b2">
+          <div class="paper-top">
+            <div>
+              <h3 class="paper-title">5. T-MAC — Wei et al. (2025)</h3>
+              <div class="paper-venue">USTC, Microsoft Research, UCAS • ACM EuroSys 2025 • CPU biên (ARM/x86)</div>
+            </div>
+            <span class="pill pill-green">Nhánh 2 • LLM biên trên CPU</span>
+          </div>
+          <div class="paper-tldr">
+            <strong>Hiểu nhanh:</strong> Loại bỏ hoàn toàn bước giải nén trọng số của <span class="code-tag">llama.cpp</span> (nơi 3-bit chậm hơn 4-bit tới 15%) bằng cách tách trọng số thành các ma trận 1-bit, tính sẵn bảng 16 tổng của 4 kích hoạt lúc chạy và nén 4× để tra trực tiếp trong thanh ghi SIMD — giúp <strong>CPU biên vượt cả GPU/NPU ở mức 2-bit</strong>.
+          </div>
+          <div class="paper-cols">
+            <div class="mini-box">
+              <h4>Tối ưu hóa then chốt</h4>
+              <ul>
+                <li>Phân rã <strong>bit-serial</strong> đối xứng {-1, +1}; nhóm <i>g</i> = 4 tạo 16 tổ hợp cộng/trừ không dùng lệnh nhân.</li>
+                <li><strong>Nén bảng 4×:</strong> Mirror Consolidation (16→8 vô tổn hao) + Table Quant (FP16→INT8) vừa thanh ghi 128-bit (<span class="code-tag">vqtbl1q_u8</span>/<span class="code-tag">vpshufb</span>).</li>
+                <li>Đảo vòng lặp ưu tiên <i>K</i>, phân khối <i>M</i><sub>tm</sub> = 32, sinh C++ từ TVM nhưng bỏ TVM threadpool.</li>
+              </ul>
+            </div>
+            <div class="mini-box">
+              <h4>Kết quả thực nghiệm (7 thiết bị)</h4>
+              <ul>
+                <li>Nhân tăng tốc tuyến tính: <strong>11,2× (1b)</strong>, <strong>5,8× (2b)</strong>, 4,7× (3b), 3,1× (4b).</li>
+                <li>Đầu-cuối tăng 2×–4×: BitNet-3B đạt <strong>11,1 tok/s</strong> (RPi 5) &amp; <strong>71 tok/s</strong> (M2-Ultra).</li>
+                <li>Giảm năng lượng <strong>51%–69%</strong> (Orin: 0,66 J/tok — tiết kiệm 3,21× vs CPU &amp; 2,33× vs GPU).</li>
+                <li>Ở 2-bit vượt NPU/GPU: <strong>31,83 tok/s</strong> trên Surface Laptop 7 (3,06× NPU suy diễn).</li>
+              </ul>
+            </div>
+            <div class="mini-box">
+              <h4>Hạn chế chính</h4>
+              <ul>
+                <li>Mã hóa BitNet-1.58 bằng 2 ma trận 1-bit gây <strong>lãng phí 21% băng thông</strong> và không tận dụng 30–40% trọng số 0.</li>
+                <li>Bị khóa cứng <i>g</i> = 4 theo thanh ghi SIMD; bỏ qua độ thưa kích hoạt.</li>
+                <li>Trên AGX Orin, đầu-cuối vẫn thua GPU (15,62 vs 20,03 tok/s) vì toán tử ngoài mpGEMV.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="audit-bar severe">
+            <strong>Kiểm toán phát hiện sai lệch FA:</strong> Chế độ chuẩn bảo toàn chính xác tuyệt đối, nhưng với <strong>Fast Aggregation (FA)</strong>, văn bản ghi giảm <strong>0,3%</strong> trong khi Bảng 4 thực tế tụt <strong>3,0 pp (4,24% tương đối)</strong> trên WinoGrande (70,8→67,8) — gấp 10 lần công bố. Ngoài ra thiếu đo prefill đầu-cuối, BS &gt; 1, và số NPU Bảng 7 là ngoại suy từ Qualcomm AI Hub.
+          </div>
+          <details class="more">
+            <summary>Xem chi tiết cài đặt &amp; khoảng trống nghiên cứu</summary>
+            <div class="more-body">
+              <div class="more-item">
+                <h5>Tương thích &amp; Thực tiễn</h5>
+                <p>Mã nguồn mở <span class="code-tag">microsoft/T-MAC</span>, ghép thẳng vào <span class="code-tag">llama.cpp</span> (C++ / DLPack), chạy đa nền tảng macOS, Linux, Windows trên cả ARM NEON và Intel AVX2.</p>
+              </div>
+              <div class="more-item">
+                <h5>Khoảng trống để lại</h5>
+                <p>Nhân LUT tam phân gốc đóng gói 1,6-bit (5 trit/byte) + bỏ qua số 0 trên CPU biên; khắc phục sai số FA; tích hợp độ thưa kích hoạt động (DAS) và tối ưu chú ý trên CPU.</p>
+              </div>
+            </div>
+          </details>
+        </article>
+
+        <!-- 6. NeuraLUT-Assemble -->
+        <article class="paper-card" id="p-neuralut" data-branch="b3">
+          <div class="paper-top">
+            <div>
+              <h3 class="paper-title">6. NeuraLUT-Assemble — Andronic &amp; Constantinides (2025)</h3>
+              <div class="paper-venue">Imperial College London • IEEE FCCM 2025 • Xilinx xcvu9p</div>
+            </div>
+            <span class="pill pill-amber">Nhánh 3 • Độ trễ nano-giây</span>
+          </div>
+          <div class="paper-tldr">
+            <strong>Hiểu nhanh:</strong> Thay một bảng chân trị lớn (bùng nổ theo 2<sup><i>βF</i></sup>) bằng <strong>cây nhiều tầng các L-LUT nhỏ</strong> (mỗi L-LUT ẩn một MLP con bên trong), cộng thêm cắt tỉa nhận thức phần cứng và <strong>đường tắt xuyên cây miễn phí</strong> (hấp thụ trọn vào ROM) → đạt độ trễ <strong>1,4–5,7 ns</strong> với 0 DSP, 0 BRAM.
+          </div>
+          <div class="paper-cols">
+            <div class="mini-box">
+              <h4>3 kỹ thuật chính</h4>
+              <ul>
+                <li><strong>Tree Assembling:</strong> Đổi cây 4-LUT sâu 2 thành 2-LUT sâu 4 giảm <strong>26× diện tích</strong> mà chỉ mất &lt;0,5 pp.</li>
+                <li><strong>Cắt tỉa có cấu trúc:</strong> Chọn đầu vào giàu thông tin nhất thay vì nối ngẫu nhiên.</li>
+                <li><strong>Skip-connection chi phí 0:</strong> Bỏ kích hoạt tầng giữa → hấp thụ vào bảng chân trị lúc biên dịch ROM.</li>
+              </ul>
+            </div>
+            <div class="mini-box">
+              <h4>Kết quả (xcvu9p • 0 DSP/BRAM)</h4>
+              <ul>
+                <li><strong>NID:</strong> 93,0%, chỉ <strong>91 LUT</strong>, <strong>1,4 ns</strong> (giảm ADP 4,07× vs TreeLUT).</li>
+                <li><strong>JSC CERNBox:</strong> 75,0%, 5,7 ns (giảm ADP <strong>8,42×</strong> vs AmigoLUT).</li>
+                <li><strong>MNIST:</strong> 97,9%–98,6%, 2,1–2,2 ns (giảm ADP <strong>62×</strong> vs NeuraLUT gốc).</li>
+                <li>Sai khác ≤1 pp so với MLP dấu phẩy động.</li>
+              </ul>
+            </div>
+            <div class="mini-box">
+              <h4>Hạn chế bản chất</h4>
+              <ul>
+                <li>Trải phẳng toàn bộ mạng thành ROM tĩnh nên <strong>chỉ dùng cho MLP cực nhỏ</strong> (CERN trigger, NID, ảnh 28×28) — bất khả thi với CNN ImageNet hay LLM.</li>
+                <li>Chưa có DSE/NAS tự động: phải chỉnh tay 7 nhóm tham số cấu hình cây.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="audit-bar severe">
+            <strong>Kiểm toán:</strong> Toàn bộ bài báo <strong>không công bố bất kỳ số liệu công suất (W), năng lượng (J) hay Initiation Interval</strong>; tổng hợp <strong>Out-of-Context (OOC)</strong> tạo <i>F</i><sub>max</sub> phi thực tế tới <strong>1.471 MHz</strong> và bỏ qua nút thắt chân I/O thực tế.
+          </div>
+          <details class="more">
+            <summary>Xem chiến lược ống lệnh &amp; khoảng trống nghiên cứu</summary>
+            <div class="more-body">
+              <div class="more-item">
+                <h5>Ống lệnh linh hoạt</h5>
+                <p>Chèn Flip-Flop sau mỗi 1 tầng L-LUT (ưu tiên <i>F</i><sub>max</sub>) hoặc mỗi 3 tầng (cắt độ trễ gần 3× khi <i>βF</i> ≤ 6 vừa khít 1 P-LUT-6; riêng JSC CERNBox <i>βF</i> = 8 bị tách P-LUT làm <i>F</i><sub>max</sub> tụt 994→352 MHz).</p>
+              </div>
+              <div class="more-item">
+                <h5>Khoảng trống để lại</h5>
+                <p>Tự động hóa NAS/DSE cấu trúc cây; kiến trúc gập thời gian/lai dùng <span class="code-tag">CFGLUT5</span> để mở rộng sang CNN/ViT biên; đo công suất và triển khai In-Context thực tế.</p>
+              </div>
+            </div>
+          </details>
+        </article>
+
+        <!-- 7. TENET -->
+        <article class="paper-card" id="p-tenet" data-branch="b2">
+          <div class="paper-top">
+            <div>
+              <h3 class="paper-title">7. TENET — Huang et al. (2025)</h3>
+              <div class="paper-venue">Microsoft Research Asia, Phúc Đán, Thanh Hoa • arXiv 09/2025 • FPGA Stratix 10 MX &amp; ASIC 28 nm</div>
+            </div>
+            <span class="pill pill-green">Nhánh 2 • LLM tam phân 1,6-bit</span>
+          </div>
+          <div class="paper-tldr">
+            <strong>Hiểu nhanh:</strong> Bộ tăng tốc dị thể lập trình được (<span class="code-tag">FMvMul</span> ISA) tối ưu chỉ số <strong>Intelligence Per Joule (IPJ)</strong> cho LLM tam phân (BitNet &amp; GLA) bằng 4 đòn bẩy: lõi <strong>STL</strong> nhận thức số 0 + độ thưa kích hoạt động <strong>DAS</strong>, giải nén <strong>1,6 bit/w (TWD)</strong> và luồng hợp nhất <strong>LPSA</strong> giảm 80,3% DRAM.
+          </div>
+          <div class="paper-cols">
+            <div class="mini-box">
+              <h4>4 kỹ thuật đồng tối ưu</h4>
+              <ul>
+                <li><strong>Lõi STL + DAS:</strong> Nhóm <i>g</i> = 2 chỉ dựng 4 tổng {<i>a, b, a+b, a−b</i>} + bit đảo dấu + cổng triệt tiêu số 0 + <strong>Butterfly Router</strong> <i>O</i>(<i>k</i> log <i>k</i>) giữ TopK 50% (<i>S<sub>a</sub></i> = 1/2).</li>
+                <li><strong>TWD 64B:80B:</strong> Đóng gói 5 trit/byte = <strong>1,6 bit/w</strong>, cắt 20% lưu lượng vs 2-bit.</li>
+                <li><strong>LPSA + Transposed:</strong> Chảy trực tiếp <i>Q, K, V</i> trên SRAM sang lõi HP, giảm <strong>80,3% DRAM</strong>.</li>
+              </ul>
+            </div>
+            <div class="mini-box">
+              <h4>Kết quả (28 nm: 91 mm², 5,7 W)</h4>
+              <ul>
+                <li>BitNet-3B+DAS+LPSA: zero-shot <strong>51,87%</strong> (chỉ giảm 0,64 pp so với LLaMA-FP16).</li>
+                <li><strong>TENET-ASIC vs A100:</strong> Nhanh hơn <strong>2,7×</strong> &amp; tiết kiệm năng lượng <strong>21,1×</strong> (11,12× vs A100-Opt; FPGA 4,3× vs A100).</li>
+                <li><strong>GLA-1.3B:</strong> Nhanh hơn <strong>41,25×</strong> &amp; tiết kiệm <strong>306,6×</strong> năng lượng vs A100.</li>
+              </ul>
+            </div>
+            <div class="mini-box">
+              <h4>Hạn chế chính</h4>
+              <ul>
+                <li>Định vị "thiết bị biên" nhưng đòi hỏi <strong>16 kênh HBM2 (512 GB/s)</strong> cấp trung tâm dữ liệu.</li>
+                <li>Phải huấn luyện tiếp <strong>100 tỷ token</strong> để phục hồi độ chính xác cho BitNet + DAS.</li>
+                <li>Mẫu chú ý thưa vị trí cố định (<i>TL</i><sub>SA</sub> = 1.024) dễ bỏ sót ngữ cảnh xa.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="audit-bar severe">
+            <strong>Kiểm toán phơi bày nút thắt chí tử (Bảng IV):</strong> Riêng <strong>4 lõi HP + SNU nuốt 62,7% diện tích và 69,5% công suất</strong> toàn chip (gấp &gt;5× toàn bộ 16 lõi STL tuyến tính ở 11,3% / 11,8%). Ngoài ra bài báo không công bố số LUT/BRAM/DSP của bản FPGA và có nhiều lỗi biên tập (nhầm 60B:80B, DPSA, tỷ lệ STL).
+          </div>
+          <details class="more">
+            <summary>Xem kiến trúc HMVM &amp; khoảng trống nghiên cứu</summary>
+            <div class="more-body">
+              <div class="more-item">
+                <h5>Kiến trúc dị thể HMVM</h5>
+                <p>Ghép <i>P<sub>L</sub></i> = 16 lõi STL và <i>P<sub>H</sub></i> = 4 lõi HP dùng chung đệm kích hoạt, nối qua đường rẽ chuẩn/chuyển vị, điều khiển bằng lệnh <span class="code-tag">FMvMul.{EnSTL}{EnHP}</span> để chạy độc lập (FFN) hoặc hợp nhất ống lệnh (LPSA).</p>
+              </div>
+              <div class="more-item">
+                <h5>Khoảng trống để lại</h5>
+                <p><strong>LUT hóa chính lớp chú ý &amp; Softmax/Norm</strong> để xóa bỏ mảng lõi HP tốn 62,7% diện tích; thiết kế biến thể biên cho LPDDR5; giảm chi phí huấn luyện DAS khỏi mốc 100 tỷ token.</p>
+              </div>
+            </div>
+          </details>
+        </article>
+
+        <!-- 8. LUT-LLM -->
+        <article class="paper-card" id="p-lutllm" data-branch="b1">
+          <div class="paper-top">
+            <div>
+              <h3 class="paper-title">8. LUT-LLM — He et al. (2026)</h3>
+              <div class="paper-venue">UCLA &amp; Microsoft Research • arXiv 03/2026 • AMD Alveo V80 (7 nm)</div>
+            </div>
+            <span class="pill pill-blue">Nhánh 1 • Cột mốc LLM 1,7B FPGA</span>
+          </div>
+          <div class="paper-tldr">
+            <strong>Hiểu nhanh:</strong> Nguyên mẫu vật lý FPGA đầu tiên cho LLM &gt;1B (<strong>Qwen 3 1.7B</strong>) dùng <strong>Đồng lượng tử hóa véc-tơ (Co-VQ)</strong> để tận dụng kho bộ nhớ phân tán trên chip của FPGA (nhiều gấp 14,9× số khối so với A100), rút thời gian chuyển đổi &gt;100× xuống <strong>~10 giờ A100</strong> và vượt A100/MI210 cả tốc độ lẫn năng lượng.
+          </div>
+          <div class="paper-cols">
+            <div class="mini-box">
+              <h4>4 đổi mới cốt lõi</h4>
+              <ul>
+                <li><strong>Activation–Weight Co-VQ:</strong> Bảng 2D <i>c<sub>a</sub> × c<sub>w</sub></i> (64×16 INT8) dùng chung cho <i>G</i> = 512 trọng số, tránh phình 16× của Act-VQ.</li>
+                <li><strong>BPCSU:</strong> Mảng dPE 16×4 song song + cây rút gọn 2 tầng chồng lấp thời gian nạp HBM.</li>
+                <li><strong>2D-PSum + Lai không gian–thời gian:</strong> Mở rộng <i>G</i> tích trong 1 chu kỳ qua MUX; tiết kiệm 14% đệm trên chip.</li>
+              </ul>
+            </div>
+            <div class="mini-box">
+              <h4>Kết quả (Alveo V80 @ 250 MHz)</h4>
+              <ul>
+                <li><strong>Qwen 3 1.7B (8 chuẩn):</strong> Giảm 2,69 pp TB so với FP16; vượt SpinQuant trên MMLU-Pro (30,8% vs 28,0%).</li>
+                <li>Nhanh hơn <strong>3,29×</strong> &amp; tiết kiệm năng lượng <strong>6,6×</strong> vs MI210; nhanh hơn <strong>1,10×–1,46×</strong> &amp; tiết kiệm <strong>3,05×–5,94×</strong> vs A100.</li>
+                <li>Vượt FPGA số học (Allo/InTAR/FlightLLM) <strong>1,6×–5,6×</strong>.</li>
+              </ul>
+            </div>
+            <div class="mini-box">
+              <h4>Tài nguyên &amp; Giới hạn</h4>
+              <ul>
+                <li>Chiếm 52,7% LUT, 49,6% BRAM, 23,2% URAM, nhưng <strong>CLB vọt lên 80,2%</strong> (do fanout MUX lớn) kìm xung nhịp 250 MHz.</li>
+                <li>Vẫn tốn <strong>4.930 DSP (45,5%)</strong> cho Attention FP32 &amp; tìm tâm cụm Chebyshev FP32.</li>
+                <li>Chỉ kiểm thử chuỗi rất ngắn (≤384 token tổng).</li>
+              </ul>
+            </div>
+          </div>
+          <div class="audit-bar severe">
+            <strong>Kiểm toán phát hiện nghịch lý 10 bit/tham số:</strong> Cấu hình Co-VQ tốn <strong>10,0 bit/tham số</strong> (gấp 2,5× INT4) → khi ngoại suy lên <strong>Qwen 3 32B tụt xuống 0,8× A100 INT4</strong>. Ngoài ra bài báo <strong>không nêu cách đo công suất bo mạch V80</strong>, tách pha GPTVQ làm hao thêm ~1 pp và có lỗi số học ở ví dụ Công thức 1, 6, 7.
+          </div>
+          <details class="more">
+            <summary>Xem phân bổ HBM &amp; khoảng trống nghiên cứu</summary>
+            <div class="more-body">
+              <div class="more-item">
+                <h5>Hệ thống HBM &amp; Huấn luyện</h5>
+                <p>Dùng 40 kênh HBM (32 kênh cho LUT/chỉ số = 250–256 GB/s, mới ~31% đỉnh 819 GB/s của V80). Nhân hợp nhất <span class="code-tag">lookup-gather-reduce</span> + GPTVQ cắt thời gian huấn luyện từ &gt;1.000 xuống ~10 giờ A100.</p>
+              </div>
+              <div class="more-item">
+                <h5>Khoảng trống để lại</h5>
+                <p>Nén bảng 2D-LUT xuống &lt;4–6 bit/tham số cho mô hình 7B–32B; <strong>mở rộng Co-VQ sang Attention &amp; KV cache</strong> để giải phóng 4.930 DSP; huấn luyện STE hai đầu đồng thời; phân tầng MUX giảm CLB.</p>
+              </div>
+            </div>
+          </details>
+        </article>
+
+      </div>
+    </section>
+
+    <!-- COMPARISON TABLE & MATURITY -->
+    <section id="compare">
+      <div class="section-head">
+        <h2>So sánh nhanh 8 công trình &amp; Mức độ giải quyết bài toán</h2>
+        <span class="section-sub">Đối chiếu trên đúng dữ liệu đã kiểm chứng</span>
+      </div>
+
+      <div class="table-wrap" style="margin-bottom:20px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Công trình</th>
+              <th>Nhánh &amp; Nền tảng</th>
+              <th>Mô hình lớn nhất</th>
+              <th>Cơ chế chính</th>
+              <th>Thành tựu nổi bật</th>
+              <th>Nút thắt / Lỗ hổng lớn nhất</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>QLUT</strong><br/><span style="color:var(--text-subtle);font-size:11.5px;">2017 • TECS</span></td>
+              <td>Nhánh 1<br/>ASIC 45 nm</td>
+              <td>CNN MNIST / MLP-P</td>
+              <td>Phân ngăn vô hướng CDF (<span class="code-tag">vbins</span>) + power-gating</td>
+              <td>Giảm bảng ≤2.622×; tiết kiệm 46%–62% năng lượng</td>
+              <td><i>v</i> = 1 không giảm số lần tra; <span class="code-tag">conv_vec</span> chạy CPU; chưa QAT</td>
+            </tr>
+            <tr>
+              <td><strong>LUT-NN</strong><br/><span style="color:var(--text-subtle);font-size:11.5px;">2023 • MobiCom</span></td>
+              <td>Nhánh 1<br/>CPU ARM/x86</td>
+              <td>ResNet-18 / BERT-base</td>
+              <td>Soft-PQ + nhiệt độ học được + SIMD Shuffle</td>
+              <td>Nhanh 5,6×–6,8× (BERT vs FP32); +66–92% vs MADDNESS</td>
+              <td>Không thay được 6 lớp đầu BERT; thiếu chuẩn INT8; lệch số công suất</td>
+            </tr>
+            <tr>
+              <td><strong>TLMAC</strong><br/><span style="color:var(--text-subtle);font-size:11.5px;">2024 • FPGA</span></td>
+              <td>Nhánh 3<br/>FPGA XCVU13P</td>
+              <td>ResNet-18 (3-bit)</td>
+              <td>Bit-serial MAC (<i>G</i>=3) + Cluster QR + SA</td>
+              <td>71,94% ImageNet vừa 1 chip; giảm 6–12,2× LUT</td>
+              <td>Thiếu độ trễ/FPS/năng lượng; 4-bit lỗi đi dây; đóng cứng bitstream</td>
+            </tr>
+            <tr>
+              <td><strong>LUT-DLA</strong><br/><span style="color:var(--text-subtle);font-size:11.5px;">2025 • HPCA</span></td>
+              <td>Nhánh 1<br/>ASIC 28 nm</td>
+              <td>BERT / OPT-125M</td>
+              <td>LUTBoost 3 pha (<i>L</i><sub>1</sub>/<i>L</i><sub>∞</sub>) + LS (17,3 KB) + Co-DSE</td>
+              <td>759,5 GOPS/mm²; 5,6 GOPS/mW; giảm 658× SRAM</td>
+              <td>Đánh giá BERT bỏ qua Attention; lỗi bảng VI; Act-VQ phình 16×</td>
+            </tr>
+            <tr>
+              <td><strong>T-MAC</strong><br/><span style="color:var(--text-subtle);font-size:11.5px;">2025 • EuroSys</span></td>
+              <td>Nhánh 2<br/>CPU biên</td>
+              <td>Llama-2 7B/13B &amp; BitNet-3B</td>
+              <td>Bit-serial LUT trực tuyến + Mirror + Table Quant</td>
+              <td>71 tok/s (M2-Ultra); vượt GPU/NPU ở 2-bit; -69% điện</td>
+              <td>BitNet-1.58 ép thành 2-bit; FA tụt 3,0 pp (ghi nhầm 0,3%); kẹt <i>g</i>=4</td>
+            </tr>
+            <tr>
+              <td><strong>NeuraLUT-Asm</strong><br/><span style="color:var(--text-subtle);font-size:11.5px;">2025 • FCCM</span></td>
+              <td>Nhánh 3<br/>FPGA xcvu9p</td>
+              <td>MLP nhỏ (MNIST, JSC, NID)</td>
+              <td>Cây L-LUT + cắt tỉa cấu trúc + skip chi phí 0</td>
+              <td>Độ trễ 1,4–5,7 ns; 0 DSP/BRAM; giảm ADP ≤62×</td>
+              <td>Thiếu công suất/năng lượng; OOC 1,47 GHz; chỉ chạy MLP cực nhỏ</td>
+            </tr>
+            <tr>
+              <td><strong>TENET</strong><br/><span style="color:var(--text-subtle);font-size:11.5px;">2025 • arXiv</span></td>
+              <td>Nhánh 2<br/>Stratix 10 &amp; ASIC 28 nm</td>
+              <td>BitNet-3B &amp; GLA-1.3B</td>
+              <td>Lõi STL + DAS (Butterfly) + TWD 1,6b + LPSA</td>
+              <td>21,1× năng lượng &amp; 2,7× tốc độ vs A100; -80,3% DRAM</td>
+              <td><strong>4 lõi HP + SNU ngốn 62,7% diện tích &amp; 69,5% điện</strong>; cần HBM2 &amp; 100B token</td>
+            </tr>
+            <tr>
+              <td><strong>LUT-LLM</strong><br/><span style="color:var(--text-subtle);font-size:11.5px;">2026 • arXiv</span></td>
+              <td>Nhánh 1<br/>FPGA Alveo V80</td>
+              <td>Qwen 3 1.7B</td>
+              <td>Co-VQ + BPCSU + 2D-PSum + Lai không gian–thời gian</td>
+              <td>3,29× / 6,6× vs MI210; 1,10–1,46× vs A100; 10h huấn luyện</td>
+              <td><strong>10,0 bit/w</strong> (0,8× A100 ở 32B); 45,5% DSP; 80,2% CLB; chuỗi ≤384</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Maturity status -->
+      <div class="grid-3">
+        <div class="callout callout-green">
+          <div class="callout-title text-green">✓ Đã giải quyết tốt</div>
+          <ul style="margin:6px 0 0;padding-left:18px;">
+            <li>Huấn luyện khả vi PQ/VQ tuyến tính (≤10h A100 cho LLM 1,7B).</li>
+            <li>mpGEMV thấp bit trên CPU biên BS=1 (T-MAC).</li>
+            <li>MLP siêu trễ thấp nano-giây trên FPGA (NeuraLUT-Asm).</li>
+            <li>Giảm SRAM bảng trên chip (17,3 KB ở LUT-DLA, 2D-PSum ở LUT-LLM).</li>
+          </ul>
+        </div>
+        <div class="callout callout-amber">
+          <div class="callout-title text-amber">◐ Giải quyết một phần (còn mở)</div>
+          <ul style="margin:6px 0 0;padding-left:18px;">
+            <li>Nén lưu trữ ngoài chip cho Co-VQ ở LLM 7B–32B (đang kẹt ở 10,0 bit/tham số, cần hạ xuống &lt;4–6 bit).</li>
+            <li>Mật độ ghép cụm &amp; đi dây 4-bit trên logic mềm FPGA (TLMAC).</li>
+          </ul>
+        </div>
+        <div class="callout callout-rose">
+          <div class="callout-title text-rose">✕ Chưa giải quyết (biên giới mở)</div>
+          <ul style="margin:6px 0 0;padding-left:18px;">
+            <li><strong>LUT hóa Self-Attention (<i>QK</i><sup>T</sup>/<i>AV</i>), KV cache &amp; Softmax/Norm</strong> — nút thắt lớn nhất toàn chip.</li>
+            <li>Co-DSE dự báo tắc nghẽn CLB/SLR trên FPGA đa khuôn.</li>
+            <li>Cấu hình LUT dị thể theo lớp &amp; thích nghi đầu vào trên phần cứng biên không HBM.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7 RESEARCH GAPS -->
+    <section id="gaps">
+      <div class="section-head">
+        <h2>7 khoảng trống nghiên cứu &amp; Xếp hạng cho luận văn ThS</h2>
+        <span class="section-sub">Chấm điểm thang /25 theo 5 tiêu chí: Mới • Khả thi • Phức tạp • Ý nghĩa • Phù hợp ThS (12–18 tháng)</span>
+      </div>
+
+      <div class="gap-card top-pick">
+        <div class="gap-head">
+          <div class="gap-title">
+            <span class="rank-badge">1</span>
+            <span>G1: Hợp nhất LUT cho cả Tuyến tính &amp; Chú ý (<i>QK</i><sup>T</sup>/<i>AV</i>) + Nén KV Cache (UniLUT-LLM)</span>
+            <span class="pill pill-blue">Khuyến nghị số 1</span>
+          </div>
+          <span class="score-pill">23,0 / 25</span>
+        </div>
+        <p class="gap-desc">
+          <strong>Bằng chứng:</strong> Khối phi-LUT chiếm 62,7% diện tích / 69,5% công suất ở TENET và 45,5% DSP ở LUT-LLM; LUT-NN đã gợi ý nhưng chưa ai thực hiện.
+          <strong>Hướng giải quyết:</strong> Mở rộng Co-VQ sang kích hoạt–kích hoạt (<strong>AA-CoVQ</strong>) thẳng hàng cặp tần số RoPE, đặt bảng tích 2D 4 KB nội trú trên BRAM, nén KV cache 2–3 bit và dùng chung mảng BPCSU/2D-PSum.
+        </p>
+        <div class="gap-meta">
+          <span>Mới: <strong>5,0</strong></span><span>Khả thi: <strong>4,0</strong></span><span>Phức tạp: 4,5</span><span>Ý nghĩa: <strong>5,0</strong></span><span>Phù hợp ThS: <strong>4,5</strong></span>
+        </div>
+      </div>
+
+      <div class="gap-card">
+        <div class="gap-head">
+          <div class="gap-title">
+            <span class="rank-badge">2</span>
+            <span>G2: Nén bảng 2D-LUT dưới 4-bit/tham số &amp; Huấn luyện đồng thời Co-VQ</span>
+            <span class="pill pill-violet">Tích hợp vào G1</span>
+          </div>
+          <span class="score-pill">23,0 / 25</span>
+        </div>
+        <p class="gap-desc">
+          <strong>Vấn đề:</strong> LUT-LLM tốn 10,0 bit/w khiến mô hình 32B tụt xuống 0,8× A100 INT4 và tách pha GPTVQ làm hao ~1 pp.
+          <strong>Hướng đi:</strong> Lượng tử hóa bảng 4-bit phi tuyến + Mirror Consolidation + huấn luyện STE đồng thời cả hai bộ mã kích hoạt và trọng số.
+        </p>
+        <div class="gap-meta">
+          <span>Mới: 4,5</span><span>Khả thi: <strong>5,0</strong></span><span>Phức tạp: 4,0</span><span>Ý nghĩa: 4,5</span><span>Phù hợp ThS: <strong>5,0</strong></span>
+        </div>
+      </div>
+
+      <div class="gap-card">
+        <div class="gap-head">
+          <div class="gap-title">
+            <span class="rank-badge">3</span>
+            <span>G3: Nhân LUT tam phân gốc 1,6-bit + Độ thưa kích hoạt động trên CPU biên</span>
+            <span class="pill pill-green">Phương án dự phòng thuần SW</span>
+          </div>
+          <span class="score-pill">22,0 / 25</span>
+        </div>
+        <p class="gap-desc">
+          Đưa giải nén 5-trit/byte và độ thưa DAS của TENET lên SIMD ARM NEON/AVX2 (vượt T-MAC vốn ép BitNet thành 2-bit và khắc phục lỗi FA -3,0 pp) — không cần board FPGA đắt tiền.
+        </p>
+        <div class="gap-meta">
+          <span>Mới: 4,0</span><span>Khả thi: <strong>5,0</strong></span><span>Phức tạp: 3,5</span><span>Ý nghĩa: 4,5</span><span>Phù hợp ThS: <strong>5,0</strong></span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="gap-card" style="margin-bottom:0;">
+          <div class="gap-head">
+            <div class="gap-title"><span class="rank-badge">4</span><span>G5: LUT dị thể theo lớp &amp; thích nghi đầu vào</span></div>
+            <span class="score-pill">21,0 / 25</span>
+          </div>
+          <p class="gap-desc">Tái hợp nhất nguyên lý input-adaptive của QLUT vào LLM: cấp phát ngân sách tâm cụm/độ thưa theo độ nhạy từng lớp và cắt nguồn sớm cho token dễ.</p>
+        </div>
+
+        <div class="gap-card" style="margin-bottom:0;">
+          <div class="gap-head">
+            <div class="gap-title"><span class="rank-badge">5</span><span>G6: Cây băm khả vi INT8 thay tìm tâm cụm FP32</span></div>
+            <span class="score-pill">20,5 / 25</span>
+          </div>
+          <p class="gap-desc">Thay mạch khoảng cách FP32 trong BPCSU/CCM bằng cây so sánh ngưỡng INT8 nông (4–6 tầng) học qua Gumbel-Softmax/STE, giảm &gt;70% DSP/diện tích mã hóa.</p>
+        </div>
+
+        <div class="gap-card" style="margin-bottom:0;">
+          <div class="gap-head">
+            <div class="gap-title"><span class="rank-badge">6</span><span>G4: Co-DSE nhận thức tắc nghẽn CLB/SLR trên FPGA</span></div>
+            <span class="score-pill">19,5 / 25</span>
+          </div>
+          <p class="gap-desc">Dùng mô hình thay thế (GNN/GBDT) dự báo tỷ lệ CLB (tránh bão hòa 80,2% hay lỗi đi dây 4-bit) lồng trong tối ưu đa mục tiêu. Hạn chế: tốn rất nhiều thời gian chạy Vivado P&amp;R.</p>
+        </div>
+
+        <div class="gap-card" style="margin-bottom:0;">
+          <div class="gap-head">
+            <div class="gap-title"><span class="rank-badge">7</span><span>G7: Kiến trúc lai gập thời gian cho L-LUT mềm</span></div>
+            <span class="score-pill">18,5 / 25</span>
+          </div>
+          <p class="gap-desc">Dùng <span class="code-tag">CFGLUT5</span>/LUTRAM tái nạp động kết hợp NeuraLUT-Assemble và TLMAC để chạy CNN/ViT-Tiny dưới 50K LUT. Rủi ro kỹ thuật cao, khó cạnh tranh ở quy mô lớn.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- THESIS PROPOSAL: UNILUT-LLM -->
+    <section id="proposal">
+      <div class="section-head">
+        <h2>Đề xuất đóng góp luận văn thạc sĩ: UniLUT-LLM</h2>
+        <span class="section-sub">Giải quyết đồng thời G1 (nút thắt Attention/KV cache) + chọn lọc G2 (nén 2D-LUT)</span>
+      </div>
+
+      <div class="thesis-hero">
+        <span class="pill pill-violet">Tên đề tài dự kiến</span>
+        <h3>UniLUT-LLM: Đồng thiết kế thuật toán–kiến trúc bộ tăng tốc bảng tra cứu hợp nhất cho cả lớp tuyến tính và cơ chế chú ý tự thân nén KV Cache của LLM trên FPGA</h3>
+        <p class="thesis-en">UniLUT-LLM: Algorithm-Hardware Co-Design of a Unified Lookup-Table Accelerator for Linear Projections and KV-Compressed Self-Attention in Edge LLMs on FPGAs</p>
+      </div>
+
+      <!-- Problem & RQs -->
+      <div class="grid-2" style="margin-bottom:18px;">
+        <div class="card">
+          <h4 style="margin:0 0 8px;font-size:15px;">Bài toán &amp; 3 Câu hỏi nghiên cứu (RQ)</h4>
+          <ul style="margin:0;padding-left:18px;font-size:13.8px;color:var(--text-muted);">
+            <li style="margin-bottom:6px;"><strong>RQ1 (Thuật toán):</strong> Làm sao để đồng lượng tử hóa kích hoạt–kích hoạt (<strong>AA-CoVQ</strong>) cho <i>QK</i><sup>T</sup>/<i>SV</i> tương thích với phép xoay RoPE và ngoại lai, giữ độ chính xác suy giảm ≤1,5–2,0 pp trên ngữ cảnh 1K–4K?</li>
+            <li style="margin-bottom:6px;"><strong>RQ2 (Kiến trúc):</strong> Làm sao hợp nhất Linear và Attention trên cùng mảng BPCSU &amp; 2D-PSum mà không xả ống lệnh, giữ <strong>CLB &lt; 70%</strong> ở cả prefill lẫn decode?</li>
+            <li><strong>RQ3 (Hệ thống):</strong> Khi kết hợp nén 2D-LUT xuống 4–6 bit/w và nén KV cache 2–3 bit, mức cải thiện thực tế về DSP, tokens/J và IPJ so với LUT-LLM/TENET là bao nhiêu?</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4 style="margin:0 0 8px;font-size:15px;">Đóng góp &amp; Mục tiêu kỳ vọng</h4>
+          <ul style="margin:0;padding-left:18px;font-size:13.8px;color:var(--text-muted);">
+            <li style="margin-bottom:6px;"><strong>Cắt giảm 60%–75% tài nguyên DSP/lõi HP</strong> so với LUT-LLM (4.930 DSP) và TENET (62,7% diện tích).</li>
+            <li style="margin-bottom:6px;"><strong>Nén KV cache 4×–5,3×</strong> (xuống 2–3 bit/phần tử) và <strong>cắt ≥40%–60% lưu lượng HBM tuyến tính</strong> (từ 10,0 xuống 4–6 bit/w).</li>
+            <li style="margin-bottom:6px;"><strong>Giữ CLB &lt; 65%–70%</strong> nhờ tái cấu trúc cây MUX phân tầng theo SLR.</li>
+            <li>Giữ ngân sách huấn luyện chuyển đổi <strong>≤24 giờ A100</strong> và công bố mã nguồn mở khung PyTorch + HLS/RTL.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 4 Pillars -->
+      <div class="grid-2" style="margin-bottom:18px;">
+        <div class="pillar">
+          <span class="pillar-num">Trụ cột 1 • Thuật toán Attention</span>
+          <h4>RoPE-Aware AA-CoVQ &amp; Làn ngoại lai thưa</h4>
+          <p>Gom không gian con thẳng hàng đúng cặp tần số RoPE (<i>v</i> = 2 hoặc 4 — phép xoay bảo toàn chuẩn Euclid nên phân phối vòng ổn định). Với <i>c<sub>q</sub> = c<sub>k</sub></i> = 64: KV cache chỉ còn <strong>3 bit/phần tử</strong> (nén 5,33×), bảng tích 2D <i>T<sub>QK</sub></i> chỉ <strong>4 KB</strong> nằm cố định trên BRAM không qua HBM. Phép <i>SV</i> dùng phân ngăn CDF (kế thừa QLUT). Top 1–2% ngoại lai đi qua làn BF16/INT8 siêu gọn (~vài chục DSP).</p>
+        </div>
+        <div class="pillar">
+          <span class="pillar-num">Trụ cột 2 • Nén bảng &amp; Huấn luyện</span>
+          <h4>Nén 2D-LUT 4–6 bit/w &amp; STE hai đầu</h4>
+          <p>Áp dụng <strong>lượng tử hóa phi tuyến 4-bit theo hàng + Mirror Consolidation</strong> (từ T-MAC) cho bảng tuyến tính 2D-LUT, hạ dấu chân ngoài chip từ 10,0 bit xuống <strong>4,0–6,0 bit/tham số</strong>. Thay bước GPTVQ tách rời bằng huấn luyện <strong>STE đồng thời</strong> cập nhật cả bộ mã kích hoạt, trọng số và <i>Q/K/V</i> (≤24 giờ A100).</p>
+        </div>
+        <div class="pillar">
+          <span class="pillar-num">Trụ cột 3 • Phi tuyến không FP</span>
+          <h4>Piecewise-LUT SFU (Softmax &amp; RMSNorm)</h4>
+          <p>Thay khối SNU dấu phẩy động (ngốn 11,2 mm² / 638 mW ở TENET) bằng các bảng tra cứu tuyến tính từng đoạn ở số học dấu phẩy tĩnh 16-bit cho exp(<i>x</i>), 1/∑exp và 1/√var.</p>
+        </div>
+        <div class="pillar">
+          <span class="pillar-num">Trụ cột 4 • Phần cứng hợp nhất</span>
+          <h4>Động cơ Dual-Mode 2D-LUT &amp; Cây MUX phân tầng</h4>
+          <p>Dùng chung <strong>BPCSU (BF16/INT8 Chebyshev)</strong> và <strong>2D-PSum</strong> cho cả Linear lẫn Attention theo lịch trình hợp nhất kiểu LPSA. Hai ngân hàng BRAM ping-pong (1 cố định <i>T<sub>QK</sub>/T<sub>SV</sub></i> 4 KB, 1 nạp <i>T</i><sub>lin</sub>) đổi chế độ trong <strong>1 chu kỳ</strong>; cây MUX phân tầng cục bộ theo SLR tránh bão hòa CLB 80,2%.</p>
+        </div>
+      </div>
+
+      <!-- UniLUT-LLM Architecture SVG -->
+      <div class="svg-box" style="margin-bottom:18px;">
+        <div style="text-align:center;font-size:13px;font-weight:700;margin-bottom:10px;color:var(--text-muted);">Sơ đồ kiến trúc sơ bộ của bộ tăng tốc hợp nhất UniLUT-LLM</div>
+        <svg viewBox="0 0 920 352" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Kiến trúc sơ bộ UniLUT-LLM">
+          <defs>
+            <marker id="ar-s" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+            </marker>
+            <marker id="ar-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+            </marker>
+            <marker id="ar-e" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
+            </marker>
+            <marker id="ar-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/>
+            </marker>
+          </defs>
+
+          <!-- Left: Off-chip HBM/DDR -->
+          <rect x="14" y="16" width="184" height="320" rx="10" fill="var(--surface-alt)" stroke="var(--border-strong)" stroke-width="1.5"/>
+          <text x="106" y="40" text-anchor="middle" font-size="12.5" font-weight="800" fill="var(--text)">Bộ nhớ ngoài (HBM/DDR)</text>
+
+          <rect x="26" y="54" width="160" height="60" rx="8" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.3"/>
+          <text x="106" y="78" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">Đầu vào X &amp; Bộ mã</text>
+          <text x="106" y="97" text-anchor="middle" font-size="10.8" fill="var(--text-muted)">C_a, C_Q, C_K, C_V</text>
+
+          <rect x="26" y="138" width="160" height="72" rx="8" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.3"/>
+          <text x="106" y="162" text-anchor="middle" font-size="11.8" font-weight="700" fill="var(--text)">2D-LUT Tuyến tính nén</text>
+          <text x="106" y="180" text-anchor="middle" font-size="10.6" fill="var(--primary)">4–6 bit/tham số</text>
+          <text x="106" y="196" text-anchor="middle" font-size="10.2" fill="var(--text-subtle)">(Cắt 40%–60% BW HBM)</text>
+
+          <rect x="26" y="232" width="160" height="84" rx="8" fill="var(--surface)" stroke="var(--emerald)" stroke-width="1.3"/>
+          <text x="106" y="256" text-anchor="middle" font-size="11.8" font-weight="700" fill="var(--text)">KV Cache chỉ số VQ</text>
+          <text x="106" y="274" text-anchor="middle" font-size="10.6" fill="var(--emerald)">Chỉ số K, V: 2–3 bit/pt</text>
+          <text x="106" y="292" text-anchor="middle" font-size="10.2" fill="var(--text-subtle)">(Nén 4×–5,3× vs FP16)</text>
+
+          <!-- Center: Unified Dual-Mode Engine -->
+          <rect x="234" y="16" width="446" height="320" rx="12" fill="var(--primary-soft)" stroke="var(--primary)" stroke-width="1.8" stroke-dasharray="6 4"/>
+          <text x="457" y="40" text-anchor="middle" font-size="13" font-weight="800" fill="var(--primary)">Động cơ 2D-LUT Chế độ Kép (Dùng chung Linear &amp; Attention)</text>
+
+          <!-- BPCSU -->
+          <rect x="252" y="54" width="410" height="60" rx="8" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.4"/>
+          <text x="457" y="77" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">BPCSU dùng chung (Chebyshev BF16 / INT8)</text>
+          <text x="457" y="97" text-anchor="middle" font-size="10.8" fill="var(--text-muted)">Linear: mã hóa X → i_a  |  Attention: mã hóa Q, K, V (RoPE)</text>
+
+          <!-- BRAM Ping-Pong -->
+          <rect x="252" y="138" width="188" height="86" rx="8" fill="var(--surface)" stroke="var(--emerald)" stroke-width="1.4"/>
+          <text x="346" y="159" text-anchor="middle" font-size="11.8" font-weight="700" fill="var(--text)">BRAM Ping-Pong (Đổi 1 ck)</text>
+          <text x="346" y="178" text-anchor="middle" font-size="10.6" fill="var(--emerald)">Bank A: T_QK, T_SV (4 KB)</text>
+          <text x="346" y="195" text-anchor="middle" font-size="10.6" fill="var(--primary)">Bank B: T_lin nạp từ HBM</text>
+          <text x="346" y="212" text-anchor="middle" font-size="10" fill="var(--text-subtle)">T_QK/T_SV cố định trên chip</text>
+
+          <!-- 2D-PSum -->
+          <rect x="474" y="138" width="188" height="86" rx="8" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.4"/>
+          <text x="568" y="159" text-anchor="middle" font-size="11.8" font-weight="700" fill="var(--text)">2D-PSum + Cây MUX</text>
+          <text x="568" y="178" text-anchor="middle" font-size="10.6" fill="var(--text-muted)">Mở rộng G tích / 1 chu kỳ</text>
+          <text x="568" y="195" text-anchor="middle" font-size="10.6" fill="var(--text-muted)">Phân tầng theo vùng SLR</text>
+          <text x="568" y="212" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--emerald)">Giữ CLB &lt; 65%–70%</text>
+
+          <!-- Outlier Bypass -->
+          <rect x="252" y="262" width="410" height="54" rx="8" fill="var(--amber-soft)" stroke="var(--amber)" stroke-width="1.4"/>
+          <text x="457" y="284" text-anchor="middle" font-size="11.8" font-weight="700" fill="var(--text)">Làn Ngoại lai Thưa (Top 1%–2% kênh — BF16/INT8)</text>
+          <text x="457" y="302" text-anchor="middle" font-size="10.6" fill="var(--text-muted)">Bảo toàn độ chính xác 1K–4K • Chỉ tốn vài chục DSP</text>
+
+          <!-- Right: SFU & LPSA -->
+          <rect x="714" y="54" width="190" height="114" rx="10" fill="var(--violet-soft)" stroke="var(--violet)" stroke-width="1.5"/>
+          <text x="809" y="80" text-anchor="middle" font-size="12.2" font-weight="800" fill="var(--violet)">Piecewise-LUT SFU</text>
+          <text x="809" y="102" text-anchor="middle" font-size="11" fill="var(--text)">• Softmax &amp; RMSNorm</text>
+          <text x="809" y="121" text-anchor="middle" font-size="11" fill="var(--text)">• SwiGLU / RoPE</text>
+          <text x="809" y="144" text-anchor="middle" font-size="10.4" fill="var(--text-muted)">Bảng từng đoạn 16-bit</text>
+
+          <rect x="714" y="198" width="190" height="118" rx="10" fill="var(--emerald-soft)" stroke="var(--emerald)" stroke-width="1.5"/>
+          <text x="809" y="224" text-anchor="middle" font-size="12.2" font-weight="800" fill="var(--emerald)">Lịch trình hợp nhất LPSA</text>
+          <text x="809" y="246" text-anchor="middle" font-size="11" fill="var(--text)">• Chảy gói C token / head</text>
+          <text x="809" y="265" text-anchor="middle" font-size="11" fill="var(--text)">• Không ghi Q,K,V ra DRAM</text>
+          <text x="809" y="294" text-anchor="middle" font-size="11.2" font-weight="700" fill="var(--text)">→ Token đầu ra (1K–4K)</text>
+
+          <!-- Clean Orthogonal Arrows (Zero box intersections) -->
+          <!-- Input X -> BPCSU -->
+          <line x1="186" y1="84" x2="248" y2="84" stroke="#475569" stroke-width="1.6" marker-end="url(#ar-s)"/>
+          <!-- Input X tap -> Outlier Bypass along x=214 -->
+          <path d="M 214 84 L 214 289 L 248 289" fill="none" stroke="#d97706" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#ar-a)"/>
+          <!-- Linear 2D-LUT -> BRAM Bank B -->
+          <line x1="186" y1="174" x2="248" y2="174" stroke="#2563eb" stroke-width="1.6" marker-end="url(#ar-p)"/>
+          <!-- BPCSU -> BRAM (row index i_a / i_Q) -->
+          <line x1="346" y1="114" x2="346" y2="134" stroke="#2563eb" stroke-width="1.6" marker-end="url(#ar-p)"/>
+          <!-- BPCSU -> 2D-PSum (indices / control) -->
+          <line x1="568" y1="114" x2="568" y2="134" stroke="#2563eb" stroke-width="1.6" marker-end="url(#ar-p)"/>
+          <!-- BRAM -> 2D-PSum -->
+          <line x1="440" y1="181" x2="470" y2="181" stroke="#2563eb" stroke-width="1.7" marker-end="url(#ar-p)"/>
+          <!-- KV Index Bus along dedicated corridor y=243 (BPCSU -> KV Cache -> 2D-PSum) -->
+          <path d="M 457 114 L 457 243 L 190 243" fill="none" stroke="#059669" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ar-e)"/>
+          <path d="M 186 243 L 568 243 L 568 228" fill="none" stroke="#059669" stroke-width="1.6" marker-end="url(#ar-e)"/>
+          <text x="348" y="239" text-anchor="middle" font-size="9.8" font-weight="600" fill="var(--emerald)">Bus chỉ số KV nén (2–3 bit)</text>
+          <!-- 2D-PSum -> SFU -->
+          <path d="M 662 178 L 692 178 L 692 112 L 710 112" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ar-s)"/>
+          <!-- Outlier Bypass -> LPSA Output merge -->
+          <line x1="662" y1="289" x2="710" y2="289" stroke="#d97706" stroke-width="1.5" marker-end="url(#ar-a)"/>
+          <!-- SFU -> LPSA -->
+          <line x1="809" y1="168" x2="809" y2="194" stroke="#059669" stroke-width="1.6" marker-end="url(#ar-e)"/>
+        </svg>
+      </div>
+
+      <!-- Evaluation Plan & Risks -->
+      <div class="grid-2">
+        <div class="card">
+          <h4 style="margin:0 0 10px;font-size:15px;">Kế hoạch thực nghiệm (khắc phục lỗ hổng đo đạc cũ)</h4>
+          <ul style="margin:0;padding-left:18px;font-size:13.5px;color:var(--text-muted);">
+            <li style="margin-bottom:6px;"><strong>Mô hình:</strong> Qwen 3 1.7B (so trực diện LUT-LLM), Llama-3.2 1B/3B, BitNet-b1.58-3B (so TENET).</li>
+            <li style="margin-bottom:6px;"><strong>Bộ chuẩn:</strong> WikiText-2, C4, GLUE, SQuAD v2, MMLU-Pro, 5 tác vụ zero-shot và <strong>LongBench / Needle-in-a-Haystack (1K–4K token)</strong>.</li>
+            <li style="margin-bottom:6px;"><strong>Đối chuẩn:</strong> FP16, SmoothQuant, SpinQuant, KVQuant/KIVI, mã nguồn mở LUT-LLM, TENET (chuẩn hóa), FlightLLM, GPU A100/RTX 4090 (Marlin INT4).</li>
+            <li><strong>Đo vật lý đầy đủ:</strong> Vitis HLS 2024.2 + TAPA + RapidStream trên Alveo U280/V80 (hoặc ZCU102 biên), báo cáo đủ LUT, FF, BRAM, URAM, DSP, <strong>CLB (%)</strong>, <i>F</i><sub>max</sub>, TTFT/TPOT, công suất bo mạch thực (<span class="code-tag">xbutil</span>/PMBus), tok/J &amp; IPJ.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4 style="margin:0 0 10px;font-size:15px;">4 Rủi ro kỹ thuật &amp; Biện pháp giảm thiểu</h4>
+          <ul style="margin:0;padding-left:18px;font-size:13.5px;color:var(--text-muted);">
+            <li style="margin-bottom:6px;"><strong>RoPE sai số ở ngữ cảnh xa:</strong> Hiệu chuẩn NTK/YaRN-aware, tách mã tần số cao/thấp, giữ nguyên token attention-sink và top 1–2% ngoại lai.</li>
+            <li style="margin-bottom:6px;"><strong>Chi phí đổi chế độ Linear ↔ Attention:</strong> Lịch trình hợp nhất LPSA + 2 bank BRAM ping-pong giúp chuyển chế độ trong đúng <strong>1 chu kỳ</strong>.</li>
+            <li style="margin-bottom:6px;"><strong>Thiếu bo mạch Alveo V80 tại lab:</strong> Đo thực trên U280/U55C hoặc ZCU102/KV260 (DDR4 biên), đồng thời chạy P&amp;R đầy đủ mục tiêu V80 trên Vivado 2024.2 để đối chiếu công bằng.</li>
+            <li><strong>Bất ổn hội tụ khi chồng nhiều STE:</strong> Hiệu chuẩn lũy tiến theo giai đoạn kiểu LUTBoost (cố định Linear → chưng cất MSE cho <i>Q,K,V</i> → tinh chỉnh nhẹ toàn mạng).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+  // Theme toggle
+  function toggleTheme() {
+    const html = document.documentElement;
+    const isDark = html.getAttribute('data-theme') === 'dark';
+    html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+    try { localStorage.setItem('lut-review-theme', isDark ? 'light' : 'dark'); } catch (e) {}
+  }
+  (function initTheme() {
+    try {
+      const saved = localStorage.getItem('lut-review-theme');
+      if (saved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    } catch (e) {}
+  })();
+
+  // Branch filters
+  document.getElementById('branchFilters').addEventListener('click', function (e) {
+    const btn = e.target.closest('.chip');
+    if (!btn) return;
+    this.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    const filter = btn.dataset.filter;
+    document.querySelectorAll('.paper-card').forEach(card => {
+      card.style.display = (filter === 'all' || card.dataset.branch === filter) ? '' : 'none';
+    });
+  });
+
+  // Expand / Collapse all details
+  let allExpanded = false;
+  function toggleAllDetails() {
+    allExpanded = !allExpanded;
+    document.querySelectorAll('details.more').forEach(d => d.open = allExpanded);
+    document.getElementById('toggleAllBtn').textContent = allExpanded ? 'Thu gọn tất cả chi tiết' : 'Mở rộng tất cả chi tiết';
+  }
+
+  // Close mobile sidebar after link click
+  document.querySelectorAll('.sidebar a').forEach(a => {
+    a.addEventListener('click', () => document.getElementById('sidebar').classList.remove('open'));
+  });
+
+  // Highlight active sidebar link on scroll
+  const navLinks = Array.from(document.querySelectorAll('.sidebar nav a'));
+  const targets = navLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        const id = '#' + entry.target.id;
+        navLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === id));
+      }
+    });
+  }, { rootMargin: '-15% 0px -70% 0px' });
+  targets.forEach(el => observer.observe(el));
+</script>
+</body>
+</html>
