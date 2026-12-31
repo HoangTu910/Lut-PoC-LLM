@@ -1,0 +1,1894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>UniLUT-LLM — Architecture &amp; Microarchitecture Specification</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --bg-elev: #111827;
+    --bg-card: #161f33;
+    --bg-code: #0d1526;
+    --svg-panel: rgba(15, 23, 42, 0.58);
+    --border: #26334d;
+    --border-bright: #3b4f78;
+    --text: #e2e8f0;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+    --accent-blue: #38bdf8;
+    --accent-indigo: #818cf8;
+    --accent-emerald: #34d399;
+    --accent-amber: #fbbf24;
+    --accent-rose: #fb7185;
+    --accent-purple: #c084fc;
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    --mono: "JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  [data-theme="light"] {
+    --bg: #f8fafc;
+    --bg-elev: #ffffff;
+    --bg-card: #ffffff;
+    --bg-code: #f1f5f9;
+    --svg-panel: #f8fafc;
+    --border: #dbe3ee;
+    --border-bright: #94a3b8;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --text-dim: #64748b;
+    --accent-blue: #0284c7;
+    --accent-indigo: #4f46e5;
+    --accent-emerald: #059669;
+    --accent-amber: #d97706;
+    --accent-rose: #e11d48;
+    --accent-purple: #7c3aed;
+    --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  }
+
+  * { box-sizing: border-box; }
+
+  html {
+    scroll-behavior: smooth;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.65;
+  }
+
+  body {
+    margin: 0;
+    display: grid;
+    grid-template-columns: 270px minmax(0, 1fr);
+    min-height: 100vh;
+  }
+
+  /* Sidebar Navigation */
+  aside.sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    background: var(--bg-elev);
+    border-right: 1px solid var(--border);
+    padding: 24px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .brand {
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand-badge {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--accent-blue);
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-bottom: 8px;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 20px;
+    letter-spacing: -0.02em;
+  }
+  .brand p {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  nav.toc {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  nav.toc .toc-group {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    margin: 12px 0 4px 8px;
+  }
+  nav.toc a {
+    color: var(--text-muted);
+    text-decoration: none;
+    font-size: 13.5px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    transition: all 0.15s ease;
+    border-left: 2px solid transparent;
+  }
+  nav.toc a:hover, nav.toc a.active {
+    color: var(--text);
+    background: rgba(56, 189, 248, 0.1);
+    border-left-color: var(--accent-blue);
+  }
+
+  .sidebar-footer {
+    margin-top: auto;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  button.theme-btn {
+    cursor: pointer;
+    background: var(--bg-card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: border-color 0.15s ease;
+  }
+  button.theme-btn:hover { border-color: var(--accent-blue); }
+
+  /* Main Content */
+  main {
+    padding: 40px 56px 96px;
+    max-width: 1220px;
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  header.hero {
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.13), rgba(129, 140, 248, 0.10) 45%, rgba(52, 211, 153, 0.08));
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 34px 36px;
+    margin-bottom: 34px;
+    box-shadow: var(--shadow);
+  }
+  header.hero .eyebrow {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent-emerald);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  header.hero h2 {
+    margin: 0 0 10px;
+    font-size: 30px;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+  }
+  header.hero p.subtitle {
+    margin: 0 0 22px;
+    color: var(--text-muted);
+    font-size: 15.5px;
+    max-width: 900px;
+  }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .kpi {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .kpi .kpi-label {
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+  }
+  .kpi .kpi-val {
+    font-family: var(--mono);
+    font-size: 22px;
+    font-weight: 700;
+    margin: 4px 0 2px;
+  }
+  .kpi .kpi-sub {
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .c-blue { color: var(--accent-blue); }
+  .c-emerald { color: var(--accent-emerald); }
+  .c-amber { color: var(--accent-amber); }
+  .c-purple { color: var(--accent-purple); }
+  .c-rose { color: var(--accent-rose); }
+
+  section {
+    margin-bottom: 46px;
+    scroll-margin-top: 24px;
+  }
+
+  h3.sec-title {
+    font-size: 22px;
+    margin: 0 0 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  h3.sec-title .sec-num {
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgba(56, 189, 248, 0.14);
+    color: var(--accent-blue);
+  }
+
+  h4.sub-title {
+    font-size: 16.5px;
+    margin: 22px 0 10px;
+    color: var(--text);
+  }
+
+  p { margin: 0 0 12px; }
+
+  .card-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    margin: 16px 0;
+  }
+  .card-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin: 16px 0;
+  }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+    box-shadow: var(--shadow);
+  }
+  .card h5 {
+    margin: 0 0 8px;
+    font-size: 15px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card p, .card li {
+    font-size: 14px;
+    color: var(--text-muted);
+  }
+  .card ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+  }
+  .card li { margin-bottom: 5px; }
+
+  .pill {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-weight: 600;
+  }
+  .pill-blue { background: rgba(56, 189, 248, 0.15); color: var(--accent-blue); }
+  .pill-emerald { background: rgba(52, 211, 153, 0.15); color: var(--accent-emerald); }
+  .pill-amber { background: rgba(251, 191, 36, 0.15); color: var(--accent-amber); }
+  .pill-purple { background: rgba(192, 132, 252, 0.15); color: var(--accent-purple); }
+  .pill-rose { background: rgba(251, 113, 133, 0.15); color: var(--accent-rose); }
+
+  /* Diagram Containers */
+  .diagram-box {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px;
+    margin: 18px 0 22px;
+    box-shadow: var(--shadow);
+    overflow-x: auto;
+  }
+  .diagram-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px dashed var(--border);
+  }
+  .diagram-title {
+    font-weight: 700;
+    font-size: 14.5px;
+  }
+  .diagram-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+
+  svg.arch-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    min-width: 780px;
+  }
+  svg.arch-svg text {
+    font-family: var(--sans);
+    fill: var(--text);
+  }
+  svg.arch-svg text.mono {
+    font-family: var(--mono);
+  }
+  svg.arch-svg text.muted {
+    fill: var(--text-muted);
+  }
+
+  /* Tables */
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg-card);
+    margin: 16px 0;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+  }
+  th, td {
+    padding: 11px 14px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  th {
+    background: rgba(148, 163, 184, 0.08);
+    font-weight: 700;
+    font-size: 12.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+  }
+  tr:last-child td { border-bottom: none; }
+  td.mono, th.mono { font-family: var(--mono); }
+  tr.highlight-row {
+    background: rgba(52, 211, 153, 0.08);
+    font-weight: 600;
+  }
+
+  /* Equation / Code Blocks */
+  .eq-box {
+    background: var(--bg-code);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent-indigo);
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-family: var(--mono);
+    font-size: 13px;
+    margin: 12px 0;
+    overflow-x: auto;
+    color: var(--text);
+  }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.9em;
+    background: rgba(148, 163, 184, 0.14);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+
+  /* Bit-Field Diagrams */
+  .bitfield-group {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin: 14px 0;
+  }
+  .bitfield-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .bitfield-title {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13.5px;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .bitbar {
+    display: flex;
+    border-radius: 7px;
+    overflow: hidden;
+    border: 1px solid var(--border-bright);
+    font-family: var(--mono);
+    font-size: 11.5px;
+  }
+  .bitseg {
+    padding: 8px 6px;
+    text-align: center;
+    border-right: 1px solid rgba(15, 23, 42, 0.35);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+  }
+  .bitseg:last-child { border-right: none; }
+  .bitseg .b-bits { font-size: 10px; opacity: 0.85; }
+
+  /* Interactive Calculator */
+  .calc-panel {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 22px;
+    box-shadow: var(--shadow);
+  }
+  .calc-controls {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .ctrl label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+  .ctrl select, .ctrl input[type="range"] {
+    width: 100%;
+    background: var(--bg-code);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+  .bar-chart {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .bar-row {
+    display: grid;
+    grid-template-columns: 185px minmax(0, 1fr) 110px;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+  }
+  .bar-track {
+    height: 22px;
+    background: var(--bg-code);
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 5px;
+    transition: width 0.3s ease;
+  }
+
+  /* Callout */
+  .callout {
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin: 14px 0;
+    font-size: 14px;
+    border: 1px solid var(--border);
+    background: rgba(56, 189, 248, 0.08);
+    border-left: 4px solid var(--accent-blue);
+  }
+  .callout.warn {
+    background: rgba(251, 191, 36, 0.08);
+    border-left-color: var(--accent-amber);
+  }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .tab-btn {
+    cursor: pointer;
+    background: var(--bg-code);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    transition: all 0.15s ease;
+  }
+  .tab-btn.active {
+    background: rgba(56, 189, 248, 0.16);
+    color: var(--accent-blue);
+    border-color: var(--accent-blue);
+  }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  @media (max-width: 1024px) {
+    body { grid-template-columns: 1fr; }
+    aside.sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+    main { padding: 24px 20px 64px; }
+    .kpi-grid, .calc-controls, .card-grid-2, .card-grid-3 { grid-template-columns: 1fr; }
+  }
+
+  @media print {
+    aside.sidebar { display: none; }
+    body { grid-template-columns: 1fr; }
+    main { padding: 0; max-width: none; }
+    .card, .diagram-box, .calc-panel { box-shadow: none; break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">
+    <span class="brand-badge">PoC v0.1 • FPGA SPEC</span>
+    <h1>UniLUT-LLM</h1>
+    <p>Unified Lookup-Table Accelerator for Linear &amp; KV-Compressed Attention</p>
+  </div>
+
+  <nav class="toc" id="toc">
+    <div class="toc-group">System Architecture</div>
+    <a href="#motivation">1. Design Motivation &amp; Targets</a>
+    <a href="#system-arch">2. Top-Level System Architecture</a>
+    <a href="#memory-formats">3. Memory Hierarchy &amp; Bit Layouts</a>
+
+    <div class="toc-group">Microarchitecture Design</div>
+    <a href="#bpcsu-psum">4. Quantized BPCSU &amp; Hierarchical 2D-PSum</a>
+    <a href="#linear-lut">5. 4-bit Mirror Linear 2D-LUT (G2)</a>
+    <a href="#attn-covq">6. RoPE AA-CoVQ &amp; Bypass Lane (G1)</a>
+    <a href="#pwl-sfu">7. 16-bit Piecewise-Linear LUT SFU</a>
+    <a href="#pipeline">8. LPSA Fused Decode Pipeline</a>
+
+    <div class="toc-group">Analysis &amp; PoC Mapping</div>
+    <a href="#calculator">9. Interactive Roofline Explorer</a>
+    <a href="#resources">10. FPGA Resource &amp; DSP Budget</a>
+    <a href="#traceability">11. C-Sim &amp; HLS Code Traceability</a>
+  </nav>
+
+  <div class="sidebar-footer">
+    <button class="theme-btn" id="themeToggle" type="button">
+      <span id="themeIcon">☀️</span> <span id="themeText">Switch to Light Mode</span>
+    </button>
+  </div>
+</aside>
+
+<main>
+  <!-- HERO -->
+  <header class="hero">
+    <div class="eyebrow">Algorithm–Hardware Co-Design Specification • G1 + G2</div>
+    <h2>UniLUT-LLM: Architecture &amp; Microarchitecture Design</h2>
+    <p class="subtitle">
+      A truly LUT-centric FPGA accelerator that unifies <strong>Linear Projections (XW)</strong> and
+      <strong>RoPE-Aware Self-Attention (QK<sup>T</sup>, SV)</strong> onto a single time-shared
+      <strong>Dual-Mode 2D-LUT Engine</strong>, breaking both the High-Precision Attention DSP Wall
+      (4,930 DSPs in LUT-LLM; 62.7% area / 69.5% power in TENET) and the Off-Chip Co-VQ Storage Paradox
+      (10.0 bit/param → 4.50 bit/param).
+    </p>
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">Linear Footprint (G2)</div>
+        <div class="kpi-val c-blue">4.50 b/p</div>
+        <div class="kpi-sub">-55.0% HBM vs LUT-LLM (10.0 b/p)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">KV-Cache Compression (G1)</div>
+        <div class="kpi-val c-emerald">4.6× – 5.3×</div>
+        <div class="kpi-sub">3.0 b/e base + ~0.48 b/e sparse</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Projected DSP Savings</div>
+        <div class="kpi-val c-amber">74% – 87%</div>
+        <div class="kpi-sub">~640–1,280 vs 4,930 DSPs (V80)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Target CLB Ceiling</div>
+        <div class="kpi-val c-purple">&lt; 65%–70%</div>
+        <div class="kpi-sub">Down from 80.2% via 8-cluster MUX</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- SECTION 1: MOTIVATION -->
+  <section id="motivation">
+    <h3 class="sec-title"><span class="sec-num">01</span> Design Motivation &amp; Quantitative Targets</h3>
+    <p>
+      Independent quantitative auditing of eight foundational LUT-based accelerators (2017–2026) in
+      <code>literature-review.md</code> exposes three system-level bottlenecks that prevent existing designs
+      from scaling to long-context (1K–4K+) and larger (7B–32B) LLMs on FPGAs:
+    </p>
+
+    <div class="card-grid-3">
+      <div class="card">
+        <h5><span class="pill pill-rose">WALL 1 • G1</span> High-Precision Attention</h5>
+        <p>
+          All prior Transformer LUT designs leave <code>QK<sup>T</sup></code>, <code>SV</code>, Softmax, and Norm in FP16/FP32.
+          In <strong>TENET-ASIC</strong>, 4 HP cores + SNU consume <strong>62.7% area</strong> and <strong>69.5% power</strong>.
+          In <strong>LUT-LLM</strong>, FP32 Attention + FP32 Chebyshev search consume <strong>4,930 DSPs (45.5% of Alveo V80)</strong>,
+          capping evaluation at &le; 384 tokens.
+        </p>
+      </div>
+      <div class="card">
+        <h5><span class="pill pill-amber">WALL 2 • G2</span> 10.0 bit/param Co-VQ Paradox</h5>
+        <p>
+          LUT-LLM's INT8 2D-LUT (<code>G=512, v=2, c<sub>a</sub>=64, c<sub>w</sub>=16</code>) requires
+          <code>1.0 B</code> table + <code>0.25 B</code> index = <strong>10.0 bit/param</strong> (2.5&times; INT4).
+          In bandwidth-bound single-batch decode at 32B scale, this causes LUT-LLM to drop to <strong>0.8&times; A100 INT4</strong>.
+        </p>
+      </div>
+      <div class="card">
+        <h5><span class="pill pill-purple">WALL 3 • P&amp;R</span> 80.2% CLB Congestion</h5>
+        <p>
+          Despite LUT/BRAM/URAM/DSP each sitting below 53%, LUT-LLM hits <strong>80.2% CLB saturation</strong>
+          and stalls at 250 MHz due to flat high-fanout register replication feeding wide 2D-PSum Value-Copy MUXes across SLRs.
+        </p>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Architectural Dimension</th>
+            <th>FP16 Baseline</th>
+            <th>TENET (2025)</th>
+            <th>LUT-LLM (2026)</th>
+            <th>UniLUT-LLM (This Design)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Linear Compute &amp; Storage</strong></td>
+            <td>FP16 MAC • 16.0 b/p</td>
+            <td>STL Ternary • 1.6 b/p (100B retrain)</td>
+            <td>Co-VQ INT8 • 10.0 b/p</td>
+            <td class="c-emerald"><strong>4-bit Mirror Co-VQ • 4.50 b/p</strong></td>
+          </tr>
+          <tr>
+            <td><strong>Attention (QK<sup>T</sup>, SV) Engine</strong></td>
+            <td>FP16/FP32 MAC</td>
+            <td>4 HP Cores (50.4% area / 58.3% pwr)</td>
+            <td>FP32 Dataflow (4,930 DSPs)</td>
+            <td class="c-emerald"><strong>Shared 2D-LUT + 2% Sparse Bypass</strong></td>
+          </tr>
+          <tr>
+            <td><strong>KV-Cache Storage Format</strong></td>
+            <td>FP16 • 16.0 b/elem</td>
+            <td>INT8/FP16 LPSA window</td>
+            <td>FP16/FP32 (&le;384 tok)</td>
+            <td class="c-emerald"><strong>6-bit VQ Indices • 3.0 b/elem + Sink</strong></td>
+          </tr>
+          <tr>
+            <td><strong>Centroid Search (BPCSU)</strong></td>
+            <td>N/A</td>
+            <td>N/A (weight-indexed)</td>
+            <td>FP32 Chebyshev (DSP heavy)</td>
+            <td class="c-emerald"><strong>INT8 Mirror Chebyshev (0 DSP)</strong></td>
+          </tr>
+          <tr>
+            <td><strong>Nonlinear SFU / SNU</strong></td>
+            <td>FP32</td>
+            <td>FP16/32 SNU (12.3% area)</td>
+            <td>FP32 Softmax/RoPE/SwiGLU</td>
+            <td class="c-emerald"><strong>16-bit Q4.12 PWL-LUT SFU (256B ROMs)</strong></td>
+          </tr>
+          <tr class="highlight-row">
+            <td><strong>Target Context &amp; Accuracy</strong></td>
+            <td>Reference (0.0 pp)</td>
+            <td>1K window (-0.64 pp)</td>
+            <td>&le;384 tok (-2.69 pp)</td>
+            <td>512 – 4,096 tok (&le;1.5–2.0 pp target)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SECTION 2: TOP-LEVEL SYSTEM ARCHITECTURE -->
+  <section id="system-arch">
+    <h3 class="sec-title"><span class="sec-num">02</span> Top-Level System Architecture</h3>
+    <p>
+      UniLUT-LLM organizes the FPGA into five tightly pipelined domains orchestrated by an LPSA-style
+      <strong>Dual-Mode Scheduler</strong>. The centerpiece is the time-shared <strong>Unified 2D-LUT Engine</strong>,
+      which switches in <strong>1 clock cycle</strong> between streamed compressed Linear tables (Bank A) and permanently
+      resident 8 KB Attention tables (Bank B).
+    </p>
+
+    <div class="diagram-box">
+      <div class="diagram-header">
+        <span class="diagram-title">Figure 1 — UniLUT-LLM Top-Level System Architecture &amp; Datapaths</span>
+        <div class="diagram-legend">
+          <span class="legend-item"><span class="dot" style="background:#38bdf8"></span>Linear Mode (Bank A)</span>
+          <span class="legend-item"><span class="dot" style="background:#34d399"></span>Attention Mode (Bank B)</span>
+          <span class="legend-item"><span class="dot" style="background:#fbbf24"></span>Sparse Outlier / Sink Bypass</span>
+          <span class="legend-item"><span class="dot" style="background:#c084fc"></span>16-bit PWL-LUT SFU</span>
+          <span class="legend-item"><span class="dot" style="background:#94a3b8"></span>HBM / Control</span>
+        </div>
+      </div>
+
+      <svg class="arch-svg" viewBox="0 0 1120 650" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+          </marker>
+          <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+          </marker>
+          <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+          </marker>
+          <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc" />
+          </marker>
+          <marker id="arr-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8" />
+          </marker>
+        </defs>
+
+        <!-- HBM TOP LAYER -->
+        <rect x="20" y="16" width="1080" height="86" rx="12" fill="rgba(148,163,184,0.08)" stroke="#475569" stroke-width="1.5"/>
+        <text x="36" y="37" font-size="12" font-weight="700" class="mono muted">OFF-CHIP MEMORY (HBM2E / HBM2 / DDR4 — AXI4 256/512-bit Burst Channels)</text>
+
+        <rect x="36" y="48" width="330" height="42" rx="7" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1.2"/>
+        <text x="201" y="66" text-anchor="middle" font-size="12.5" font-weight="700">Linear 4-bit Mirror 2D-LUTs + 4b W-Idx</text>
+        <text x="201" y="82" text-anchor="middle" font-size="11" class="mono muted">4.50 bit/param (320 B table + 256 B idx / group)</text>
+
+        <rect x="386" y="48" width="365" height="42" rx="7" fill="rgba(52,211,153,0.12)" stroke="#34d399" stroke-width="1.2"/>
+        <text x="568" y="66" text-anchor="middle" font-size="12.5" font-weight="700">Compressed KV-Cache (6-bit Centroid Indices)</text>
+        <text x="568" y="82" text-anchor="middle" font-size="11" class="mono muted">3.0 bit/elem (5.33x) + Sparse ΔK/ΔV COO Buffer</text>
+
+        <rect x="771" y="48" width="313" height="42" rx="7" fill="rgba(192,132,252,0.12)" stroke="#c084fc" stroke-width="1.2"/>
+        <text x="927" y="66" text-anchor="middle" font-size="12.5" font-weight="700">Codebooks (C_A, C_Q, C_K, C_V) &amp; γ</text>
+        <text x="927" y="82" text-anchor="middle" font-size="11" class="mono muted">Loaded once per layer into on-chip BRAM</text>
+
+        <!-- DMA + GLOBAL FSM BAR -->
+        <rect x="20" y="122" width="760" height="46" rx="9" fill="rgba(148,163,184,0.10)" stroke="#64748b" stroke-width="1.2"/>
+        <text x="400" y="142" text-anchor="middle" font-size="13" font-weight="700">Multi-Channel AXI4 Burst DMA &amp; Double-Buffered Prefetch Engine</text>
+        <text x="400" y="158" text-anchor="middle" font-size="11" class="mono muted">Overlaps Linear Group n+1 fetch with Group n compute | Streams 6-bit K/V indices per head</text>
+
+        <rect x="800" y="122" width="300" height="46" rx="9" fill="rgba(129,140,248,0.14)" stroke="#818cf8" stroke-width="1.4"/>
+        <text x="950" y="142" text-anchor="middle" font-size="13" font-weight="700">LPSA Dual-Mode FSM Controller</text>
+        <text x="950" y="158" text-anchor="middle" font-size="11" class="mono muted">mode[1:0]: LINEAR | ATTN_QK | ATTN_SV</text>
+
+        <!-- Arrows HBM <-> DMA -->
+        <line x1="201" y1="90" x2="201" y2="120" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-blue)"/>
+        <line x1="568" y1="90" x2="568" y2="120" stroke="#34d399" stroke-width="2" marker-start="url(#arr-green)" marker-end="url(#arr-green)"/>
+        <line x1="927" y1="90" x2="927" y2="120" stroke="#c084fc" stroke-width="1.8" marker-end="url(#arr-purple)"/>
+
+        <!-- UNIFIED 2D-LUT ENGINE CONTAINER -->
+        <rect x="20" y="192" width="760" height="318" rx="14" fill="rgba(56,189,248,0.05)" stroke="#38bdf8" stroke-width="1.8"/>
+        <text x="38" y="214" font-size="13" font-weight="700" class="mono" style="fill:#38bdf8">DUAL-MODE UNIFIED 2D-LUT ENGINE (TIME-SHARED LINEAR &amp; ATTENTION • 0 DSP IN CORE)</text>
+
+        <!-- BPCSU -->
+        <rect x="38" y="228" width="218" height="264" rx="10" fill="var(--svg-panel)" stroke="#38bdf8" stroke-width="1.3"/>
+        <text x="147" y="250" text-anchor="middle" font-size="13" font-weight="700">Quantized BPCSU</text>
+        <text x="147" y="266" text-anchor="middle" font-size="11" class="mono muted">INT8 Chebyshev • 0 DSP</text>
+
+        <rect x="52" y="280" width="190" height="46" rx="6" fill="rgba(56,189,248,0.14)" stroke="#38bdf8" stroke-width="1"/>
+        <text x="147" y="299" text-anchor="middle" font-size="11.5" font-weight="600">INT8 Shared-Scale Quantizer</text>
+        <text x="147" y="315" text-anchor="middle" font-size="10.5" class="mono muted">v=2 pairs (X, Q, K, V) → INT8</text>
+
+        <rect x="52" y="338" width="190" height="58" rx="6" fill="rgba(56,189,248,0.14)" stroke="#38bdf8" stroke-width="1"/>
+        <text x="147" y="357" text-anchor="middle" font-size="11.5" font-weight="600">16× Parallel dPE Lanes</text>
+        <text x="147" y="373" text-anchor="middle" font-size="10.5" class="mono muted">max(|x0∓c0|, |x1∓c1|)</text>
+        <text x="147" y="387" text-anchor="middle" font-size="10" class="mono muted">LUT6 + CARRY8 (6 cyc, II=1)</text>
+
+        <rect x="52" y="408" width="190" height="68" rx="6" fill="rgba(52,211,153,0.14)" stroke="#34d399" stroke-width="1"/>
+        <text x="147" y="427" text-anchor="middle" font-size="11.5" font-weight="600">2-Level Argmin Tree</text>
+        <text x="147" y="443" text-anchor="middle" font-size="10.5" class="mono muted">Linear: (sign_1b, row_5b)</text>
+        <text x="147" y="458" text-anchor="middle" font-size="10.5" class="mono muted">Attn: 6-bit Q/K/V Index</text>
+
+        <line x1="147" y1="326" x2="147" y2="337" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arr-blue)"/>
+        <line x1="147" y1="396" x2="147" y2="407" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arr-blue)"/>
+
+        <!-- DUAL PING-PONG BANKS -->
+        <rect x="278" y="228" width="232" height="264" rx="10" fill="var(--svg-panel)" stroke="#818cf8" stroke-width="1.3"/>
+        <text x="394" y="250" text-anchor="middle" font-size="13" font-weight="700">Dual Ping-Pong LUT Banks</text>
+        <text x="394" y="266" text-anchor="middle" font-size="11" class="mono muted">1-Cycle Bank Select • 0 Flush</text>
+
+        <rect x="292" y="280" width="204" height="74" rx="7" fill="rgba(56,189,248,0.14)" stroke="#38bdf8" stroke-width="1.2"/>
+        <text x="394" y="299" text-anchor="middle" font-size="12" font-weight="700">Bank A (URAM Ping-Pong A0/A1)</text>
+        <text x="394" y="316" text-anchor="middle" font-size="10.5" class="mono muted">Streamed Linear 4-bit Mirror LUT</text>
+        <text x="394" y="331" text-anchor="middle" font-size="10.5" class="mono muted">32×16×4b NF4 (256B) + 32 BF16 (64B)</text>
+        <text x="394" y="345" text-anchor="middle" font-size="10" class="mono" style="fill:#38bdf8">Active in Mode = LINEAR</text>
+
+        <rect x="292" y="366" width="204" height="74" rx="7" fill="rgba(52,211,153,0.14)" stroke="#34d399" stroke-width="1.2"/>
+        <text x="394" y="385" text-anchor="middle" font-size="12" font-weight="700">Bank B (BRAM Static Resident)</text>
+        <text x="394" y="402" text-anchor="middle" font-size="10.5" class="mono muted">T_QK: 64×64 INT8 = 4 KB (0 HBM)</text>
+        <text x="394" y="417" text-anchor="middle" font-size="10.5" class="mono muted">T_SV: 32×64×2 INT8 = 4 KB (0 HBM)</text>
+        <text x="394" y="431" text-anchor="middle" font-size="10" class="mono" style="fill:#34d399">Active in Mode = ATTN_QK / SV</text>
+
+        <rect x="318" y="450" width="152" height="30" rx="6" fill="rgba(129,140,248,0.22)" stroke="#818cf8" stroke-width="1.2"/>
+        <text x="394" y="469" text-anchor="middle" font-size="11.5" font-weight="700" class="mono">2:1 Bank Mode MUX</text>
+
+        <!-- HIERARCHICAL 2D-PSUM -->
+        <rect x="532" y="228" width="232" height="264" rx="10" fill="var(--svg-panel)" stroke="#34d399" stroke-width="1.3"/>
+        <text x="648" y="250" text-anchor="middle" font-size="13" font-weight="700">Hierarchical 2D-PSum</text>
+        <text x="648" y="266" text-anchor="middle" font-size="11" class="mono muted">8 SLR/URAM Clusters • CLB &lt;65%</text>
+
+        <rect x="546" y="280" width="204" height="58" rx="6" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1"/>
+        <text x="648" y="299" text-anchor="middle" font-size="11.5" font-weight="600">NF4 ROM Dequant + Sign XOR</text>
+        <text x="648" y="315" text-anchor="middle" font-size="10.5" class="mono muted">4b → NF4_LUT[16] × row_bf16</text>
+        <text x="648" y="329" text-anchor="middle" font-size="10" class="mono muted">Mirror Negate if a_idx[5]==1</text>
+
+        <rect x="546" y="350" width="204" height="58" rx="6" fill="rgba(52,211,153,0.12)" stroke="#34d399" stroke-width="1"/>
+        <text x="648" y="369" text-anchor="middle" font-size="11.5" font-weight="600">Stage 1: Local MUX Clusters</text>
+        <text x="648" y="385" text-anchor="middle" font-size="10.5" class="mono muted">8× Localized 8:1/4:1 MUXF7/8</text>
+        <text x="648" y="399" text-anchor="middle" font-size="10" class="mono muted">Fanout &le; 8 per URAM column</text>
+
+        <rect x="546" y="420" width="204" height="58" rx="6" fill="rgba(52,211,153,0.16)" stroke="#34d399" stroke-width="1"/>
+        <text x="648" y="439" text-anchor="middle" font-size="11.5" font-weight="600">Stage 2: Pipelined Accum Tree</text>
+        <text x="648" y="455" text-anchor="middle" font-size="10.5" class="mono muted">INT16 → INT32 Carry Chains</text>
+        <text x="648" y="469" text-anchor="middle" font-size="10" class="mono muted">128 parallel lookups/cycle</text>
+
+        <line x1="648" y1="338" x2="648" y2="349" stroke="#34d399" stroke-width="1.5" marker-end="url(#arr-green)"/>
+        <line x1="648" y1="408" x2="648" y2="419" stroke="#34d399" stroke-width="1.5" marker-end="url(#arr-green)"/>
+
+        <!-- Internal Arrows in Unified Engine -->
+        <line x1="256" y1="435" x2="290" y2="435" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-blue)"/>
+        <line x1="510" y1="320" x2="544" y2="320" stroke="#818cf8" stroke-width="2" marker-end="url(#arr-blue)"/>
+
+        <!-- SPARSE OUTLIER & SINK BYPASS LANE (RIGHT) -->
+        <rect x="800" y="192" width="300" height="318" rx="14" fill="rgba(251,191,36,0.06)" stroke="#fbbf24" stroke-width="1.8"/>
+        <text x="950" y="214" text-anchor="middle" font-size="13" font-weight="700" class="mono" style="fill:#fbbf24">SPARSE OUTLIER &amp; SINK BYPASS</text>
+        <text x="950" y="230" text-anchor="middle" font-size="11" class="mono muted">~32–64 BF16/INT8 MACs (~128–256 DSP)</text>
+
+        <rect x="818" y="246" width="264" height="68" rx="8" fill="rgba(251,191,36,0.12)" stroke="#fbbf24" stroke-width="1.1"/>
+        <text x="950" y="266" text-anchor="middle" font-size="12" font-weight="700">Top-p% Residual Extractor (p = 2%)</text>
+        <text x="950" y="283" text-anchor="middle" font-size="10.5" class="mono muted">Δx = x - C[idx] on top-p% err² pairs</text>
+        <text x="950" y="299" text-anchor="middle" font-size="10.5" class="mono muted">Stores 6 B COO: (pair_idx, d0, d1)</text>
+
+        <rect x="818" y="328" width="264" height="66" rx="8" fill="rgba(251,191,36,0.12)" stroke="#fbbf24" stroke-width="1.1"/>
+        <text x="950" y="348" text-anchor="middle" font-size="12" font-weight="700">On-Chip Attention Sink Buffer</text>
+        <text x="950" y="365" text-anchor="middle" font-size="10.5" class="mono muted">First N_sink = 4 tokens in BF16</text>
+        <text x="950" y="381" text-anchor="middle" font-size="10.5" class="mono muted">2 KB / KV-head SRAM (0 precision loss)</text>
+
+        <rect x="818" y="408" width="264" height="82" rx="8" fill="rgba(251,191,36,0.18)" stroke="#fbbf24" stroke-width="1.3"/>
+        <text x="950" y="429" text-anchor="middle" font-size="12.5" font-weight="700">Compact Sparse MAC Array</text>
+        <text x="950" y="447" text-anchor="middle" font-size="10.5" class="mono muted">QK^T: ΔQ·K̂ + Q̂·ΔK + ΔQ·ΔK</text>
+        <text x="950" y="463" text-anchor="middle" font-size="10.5" class="mono muted">SV: S_t · ΔV_t  +  Sink BF16 MAC</text>
+        <text x="950" y="479" text-anchor="middle" font-size="10" class="mono" style="fill:#fbbf24">Zero divergence in 2D-PSum!</text>
+
+        <line x1="950" y1="314" x2="950" y2="327" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arr-amber)"/>
+        <line x1="950" y1="394" x2="950" y2="407" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arr-amber)"/>
+
+        <!-- MERGE ADDER + PWL SFU BOTTOM LAYER -->
+        <circle cx="770" cy="548" r="20" fill="rgba(52,211,153,0.2)" stroke="#34d399" stroke-width="2"/>
+        <text x="770" y="554" text-anchor="middle" font-size="20" font-weight="700">+</text>
+
+        <line x1="648" y1="492" x2="648" y2="548" stroke="#34d399" stroke-width="2"/>
+        <line x1="648" y1="548" x2="748" y2="548" stroke="#34d399" stroke-width="2" marker-end="url(#arr-green)"/>
+        <line x1="950" y1="490" x2="950" y2="548" stroke="#fbbf24" stroke-width="2"/>
+        <line x1="950" y1="548" x2="792" y2="548" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-amber)"/>
+
+        <!-- PWL LUT SFU -->
+        <rect x="20" y="582" width="1080" height="56" rx="12" fill="rgba(192,132,252,0.10)" stroke="#c084fc" stroke-width="1.6"/>
+        <text x="38" y="603" font-size="12" font-weight="700" class="mono" style="fill:#c084fc">PIECEWISE-LINEAR LUT SFU (16-BIT FIXED-POINT Q4.12 / Q2.14 — 64-SEG ROMs, 256 B EACH)</text>
+        <text x="38" y="624" font-size="12" class="mono">
+          [RMSNorm: PWL 1/√x]   •   [RoPE: 2D Pair Sin/Cos ROM]   •   [Softmax: PWL exp + PWL 1/x → 5-Stage QLUT CDF Binner]   •   [SwiGLU: PWL SiLU]
+        </text>
+
+        <line x1="770" y1="568" x2="770" y2="580" stroke="#c084fc" stroke-width="2" marker-end="url(#arr-purple)"/>
+
+        <!-- Feedback Loop SFU -> BPCSU -->
+        <path d="M 147 582 L 147 548 L 8 548 L 8 303 L 36 303" fill="none" stroke="#c084fc" stroke-width="1.8" stroke-dasharray="5,4" marker-end="url(#arr-purple)"/>
+        <text x="20" y="542" font-size="10.5" class="mono" style="fill:#c084fc">Next Stage Activations / S_bin[4:0]</text>
+
+        <!-- DMA down arrows -->
+        <line x1="394" y1="168" x2="394" y2="278" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+        <line x1="950" y1="168" x2="950" y2="190" stroke="#818cf8" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arr-slate)"/>
+      </svg>
+    </div>
+  </section>
+
+  <!-- SECTION 3: MEMORY HIERARCHY & BIT LAYOUTS -->
+  <section id="memory-formats">
+    <h3 class="sec-title"><span class="sec-num">03</span> Memory Hierarchy &amp; Bit-Level Data Formats</h3>
+    <p>
+      Every memory transfer in UniLUT-LLM is byte-packed and aligned to HBM/URAM burst boundaries.
+      Below are the exact hardware bit-field formats implemented in <code>csim/include/unilut_quant.hpp</code>
+      and <code>unilut_sfu.hpp</code>.
+    </p>
+
+    <div class="bitfield-group">
+      <div class="bitfield-card">
+        <div class="bitfield-title">
+          <span>1. Compressed Linear 2D-LUT Group (G = 512 weight vectors, v = 2 → 1,024 params = 576 Bytes = 4.50 b/p)</span>
+          <span class="pill pill-blue">55.0% smaller than LUT-LLM</span>
+        </div>
+        <div class="bitbar">
+          <div class="bitseg" style="flex:44.4; background:rgba(56,189,248,0.22);">
+            <strong>4-bit Mirror NF4 Table (32×16)</strong>
+            <span class="b-bits">256 Bytes = 2.00 bit/param (2×4b nibbles/byte)</span>
+          </div>
+          <div class="bitseg" style="flex:11.1; background:rgba(129,140,248,0.24);">
+            <strong>Row BF16</strong>
+            <span class="b-bits">64 B = 0.50 b/p</span>
+          </div>
+          <div class="bitseg" style="flex:44.4; background:rgba(52,211,153,0.22);">
+            <strong>4-bit Weight Centroid Indices (G = 512)</strong>
+            <span class="b-bits">256 Bytes = 2.00 bit/param (2×4b nibbles/byte)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="bitfield-card">
+        <div class="bitfield-title">
+          <span>2. Compressed KV-Cache Stream (4 RoPE Pairs = 8 FP16 Elements → 3 Bytes Exact = 3.00 bit/elem)</span>
+          <span class="pill pill-emerald">5.33× KV Compression vs FP16</span>
+        </div>
+        <div class="bitbar">
+          <div class="bitseg" style="flex:25; background:rgba(52,211,153,0.24);">
+            <strong>Pair 0 K/V Idx</strong>
+            <span class="b-bits">bits [5:0] (6b)</span>
+          </div>
+          <div class="bitseg" style="flex:25; background:rgba(52,211,153,0.16);">
+            <strong>Pair 1 K/V Idx</strong>
+            <span class="b-bits">bits [11:6] (6b)</span>
+          </div>
+          <div class="bitseg" style="flex:25; background:rgba(52,211,153,0.24);">
+            <strong>Pair 2 K/V Idx</strong>
+            <span class="b-bits">bits [17:12] (6b)</span>
+          </div>
+          <div class="bitseg" style="flex:25; background:rgba(52,211,153,0.16);">
+            <strong>Pair 3 K/V Idx</strong>
+            <span class="b-bits">bits [23:18] (6b)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="bitfield-card">
+        <div class="bitfield-title">
+          <span>3. Sparse Outlier Residual Entry (<code>SparsePairResidual</code> — 48 bits = 6 Bytes per Top-p% Pair)</span>
+          <span class="pill pill-amber">~0.48 b/elem @ p = 2%</span>
+        </div>
+        <div class="bitbar">
+          <div class="bitseg" style="flex:33.3; background:rgba(251,191,36,0.24);">
+            <strong>pair_idx (uint16)</strong>
+            <span class="b-bits">16 bits [47:32]</span>
+          </div>
+          <div class="bitseg" style="flex:33.3; background:rgba(251,191,36,0.16);">
+            <strong>Δx₀ residual (BF16)</strong>
+            <span class="b-bits">1b S | 8b E | 7b M (16b)</span>
+          </div>
+          <div class="bitseg" style="flex:33.3; background:rgba(251,191,36,0.24);">
+            <strong>Δx₁ residual (BF16)</strong>
+            <span class="b-bits">1b S | 8b E | 7b M (16b)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="bitfield-card">
+        <div class="bitfield-title">
+          <span>4. PWL-LUT SFU Segment ROM Entry (64 Entries × 32 bits = 256 Bytes per Nonlinear Function)</span>
+          <span class="pill pill-purple">Fits in 4 LUTRAMs</span>
+        </div>
+        <div class="bitbar">
+          <div class="bitseg" style="flex:50; background:rgba(192,132,252,0.24);">
+            <strong>Base Value y₀ (int16_t Q2.14 / Q4.11)</strong>
+            <span class="b-bits">bits [31:16] (16 bits)</span>
+          </div>
+          <div class="bitseg" style="flex:50; background:rgba(192,132,252,0.16);">
+            <strong>Segment Slope dy = y₁ - y₀ (int16_t)</strong>
+            <span class="b-bits">bits [15:0] (16 bits)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 4: MICROARCHITECTURE — BPCSU & HIERARCHICAL 2D-PSUM -->
+  <section id="bpcsu-psum">
+    <h3 class="sec-title"><span class="sec-num">04</span> Microarchitecture: Quantized BPCSU &amp; Hierarchical 2D-PSum</h3>
+    <p>
+      This section details the internal RTL-level pipeline of the Unified 2D-LUT Engine. Two key innovations
+      resolve LUT-LLM's DSP and CLB bottlenecks simultaneously: (1) <strong>0-DSP INT8 Mirror-Aware Chebyshev dPEs</strong>
+      in BPCSU, and (2) <strong>8 SLR/URAM-localized MUX clusters</strong> replacing flat high-fanout register broadcasts.
+    </p>
+
+    <div class="diagram-box">
+      <div class="diagram-header">
+        <span class="diagram-title">Figure 2 — Internal Microarchitecture of Quantized BPCSU &amp; 8-Cluster Hierarchical 2D-PSum</span>
+        <div class="diagram-legend">
+          <span class="legend-item"><span class="dot" style="background:#38bdf8"></span>BPCSU (INT8, 0 DSP)</span>
+          <span class="legend-item"><span class="dot" style="background:#818cf8"></span>Dequant + Sign Folding</span>
+          <span class="legend-item"><span class="dot" style="background:#34d399"></span>SLR-Localized MUX &amp; Carry Tree</span>
+        </div>
+      </div>
+
+      <svg class="arch-svg" viewBox="0 0 1120 470" xmlns="http://www.w3.org/2000/svg">
+        <!-- LEFT: BPCSU PIPELINE -->
+        <rect x="16" y="16" width="445" height="438" rx="12" fill="rgba(56,189,248,0.05)" stroke="#38bdf8" stroke-width="1.5"/>
+        <text x="32" y="40" font-size="12.5" font-weight="700" class="mono" style="fill:#38bdf8">A. QUANTIZED BPCSU PIPELINE (6 CYCLES, II=1, 0 DSP)</text>
+
+        <!-- Stage 1 -->
+        <rect x="32" y="56" width="413" height="62" rx="8" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1.1"/>
+        <text x="46" y="76" font-size="12" font-weight="700">Cycle 1: Input Pair Scale &amp; INT8 Quantize</text>
+        <text x="46" y="94" font-size="11" class="mono muted">(x0, x1) × inv_scale → clip(round, -127, 127) → (x0_q[7:0], x1_q[7:0])</text>
+        <text x="46" y="109" font-size="10.5" class="mono muted">Shared codebook scale stored in register (1-cycle shift/mult)</text>
+
+        <!-- Stage 2 -->
+        <rect x="32" y="136" width="413" height="164" rx="8" fill="var(--svg-panel)" stroke="#38bdf8" stroke-width="1.1"/>
+        <text x="46" y="156" font-size="12" font-weight="700">Cycles 2–4: 16× Parallel Mirror-Aware INT8 dPE Lanes</text>
+        <text x="46" y="172" font-size="10.5" class="mono muted">Evaluates 32 canonical centroids (+c and -c simultaneously) in 2 cycles</text>
+
+        <!-- dPE internal mini-blocks -->
+        <rect x="48" y="186" width="180" height="98" rx="6" fill="rgba(56,189,248,0.14)" stroke="#38bdf8" stroke-width="1"/>
+        <text x="138" y="204" text-anchor="middle" font-size="11.5" font-weight="700">dPE Lane k (+Centroid)</text>
+        <text x="138" y="222" text-anchor="middle" font-size="10.5" class="mono">a0 = |x0_q - c0_q[k]|</text>
+        <text x="138" y="238" text-anchor="middle" font-size="10.5" class="mono">a1 = |x1_q - c1_q[k]|</text>
+        <text x="138" y="256" text-anchor="middle" font-size="11" font-weight="700" class="mono" style="fill:#38bdf8">d_pos = max(a0, a1)</text>
+        <text x="138" y="274" text-anchor="middle" font-size="9.5" class="mono muted">~28 LUT6 + CARRY8</text>
+
+        <rect x="248" y="186" width="180" height="98" rx="6" fill="rgba(129,140,248,0.15)" stroke="#818cf8" stroke-width="1"/>
+        <text x="338" y="204" text-anchor="middle" font-size="11.5" font-weight="700">dPE Lane k (-Centroid)</text>
+        <text x="338" y="222" text-anchor="middle" font-size="10.5" class="mono">b0 = |x0_q + c0_q[k]|</text>
+        <text x="338" y="238" text-anchor="middle" font-size="10.5" class="mono">b1 = |x1_q + c1_q[k]|</text>
+        <text x="338" y="256" text-anchor="middle" font-size="11" font-weight="700" class="mono" style="fill:#818cf8">d_neg = max(b0, b1)</text>
+        <text x="338" y="274" text-anchor="middle" font-size="9.5" class="mono muted">Global exact argmin!</text>
+
+        <!-- Stage 3 -->
+        <rect x="32" y="318" width="413" height="120" rx="8" fill="rgba(52,211,153,0.12)" stroke="#34d399" stroke-width="1.1"/>
+        <text x="46" y="338" font-size="12" font-weight="700">Cycles 5–6: 2-Level Registered Argmin Reduction Tree</text>
+        <text x="46" y="357" font-size="11" class="mono muted">Level 1: 16× (4-way 8-bit min comparator) → 4 local winners</text>
+        <text x="46" y="374" font-size="11" class="mono muted">Level 2: 4-way comparator → winning index idx[5:0]</text>
+        <rect x="52" y="388" width="372" height="36" rx="6" fill="var(--svg-panel)" stroke="#34d399" stroke-width="1"/>
+        <text x="238" y="405" text-anchor="middle" font-size="11.5" font-weight="700" class="mono">
+          Output: idx[5] = mirror_sign_bit  |  idx[4:0] = lut_row_addr
+        </text>
+        <text x="238" y="419" text-anchor="middle" font-size="10" class="mono muted">In Attention Mode: idx[5:0] directly indexes 64×64 T_QK or writes KV-Cache</text>
+
+        <line x1="238" y1="118" x2="238" y2="135" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-blue)"/>
+        <line x1="238" y1="300" x2="238" y2="317" stroke="#34d399" stroke-width="2" marker-end="url(#arr-green)"/>
+
+        <!-- RIGHT: HIERARCHICAL 2D-PSUM -->
+        <rect x="484" y="16" width="620" height="438" rx="12" fill="rgba(52,211,153,0.05)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="500" y="40" font-size="12.5" font-weight="700" class="mono" style="fill:#34d399">B. HIERARCHICAL 2D-PSUM (8 SLR-LOCALIZED CLUSTERS • CLB &lt; 65%)</text>
+
+        <!-- Row Fetch & NF4 Dequant -->
+        <rect x="500" y="56" width="588" height="82" rx="8" fill="rgba(129,140,248,0.12)" stroke="#818cf8" stroke-width="1.2"/>
+        <text x="514" y="76" font-size="12" font-weight="700">Stage 0: Bank A/B Row Read + 4-bit NF4 Dequant &amp; Mirror Sign XOR</text>
+        <text x="514" y="95" font-size="11" class="mono muted">Linear Mode: Read 16×4b row (64b) + row_scale_bf16 → 16× NF4_LUT[16] → sign ^= idx[5]</text>
+        <text x="514" y="112" font-size="11" class="mono muted">Attn Mode:   Bypass NF4; directly load 16-entry INT8 tile from Bank B 4 KB T_QK / T_SV</text>
+        <text x="514" y="128" font-size="10.5" class="mono" style="fill:#818cf8">Broadcasts 16-entry row via registered pipeline to 8 local clusters (fanout = 8, NOT 512!)</text>
+
+        <!-- 8 Localized Clusters -->
+        <rect x="500" y="156" width="588" height="156" rx="8" fill="var(--svg-panel)" stroke="#34d399" stroke-width="1.1"/>
+        <text x="514" y="176" font-size="12" font-weight="700">Stage 1: 8× URAM/SLR-Localized Value-Copy MUX Clusters (16 lookups / cluster / cycle)</text>
+
+        <!-- Cluster 0 -->
+        <rect x="514" y="190" width="128" height="108" rx="6" fill="rgba(52,211,153,0.13)" stroke="#34d399" stroke-width="1"/>
+        <text x="578" y="208" text-anchor="middle" font-size="11.5" font-weight="700">Cluster 0 (SLR0)</text>
+        <text x="578" y="224" text-anchor="middle" font-size="10" class="mono muted">Local Row Reg[16]</text>
+        <rect x="524" y="232" width="108" height="24" rx="4" fill="rgba(56,189,248,0.2)"/>
+        <text x="578" y="248" text-anchor="middle" font-size="10" class="mono">16× 16:1 MUXF8</text>
+        <rect x="524" y="262" width="108" height="26" rx="4" fill="rgba(52,211,153,0.22)"/>
+        <text x="578" y="279" text-anchor="middle" font-size="10" class="mono">Local INT32 Acc</text>
+
+        <!-- Cluster 1 -->
+        <rect x="654" y="190" width="128" height="108" rx="6" fill="rgba(52,211,153,0.13)" stroke="#34d399" stroke-width="1"/>
+        <text x="718" y="208" text-anchor="middle" font-size="11.5" font-weight="700">Cluster 1 (SLR0)</text>
+        <text x="718" y="224" text-anchor="middle" font-size="10" class="mono muted">Local Row Reg[16]</text>
+        <rect x="664" y="232" width="108" height="24" rx="4" fill="rgba(56,189,248,0.2)"/>
+        <text x="718" y="248" text-anchor="middle" font-size="10" class="mono">16× 16:1 MUXF8</text>
+        <rect x="664" y="262" width="108" height="26" rx="4" fill="rgba(52,211,153,0.22)"/>
+        <text x="718" y="279" text-anchor="middle" font-size="10" class="mono">Local INT32 Acc</text>
+
+        <!-- Ellipsis -->
+        <text x="815" y="250" text-anchor="middle" font-size="22" font-weight="700" class="muted">• • •</text>
+        <text x="815" y="272" text-anchor="middle" font-size="10" class="mono muted">Clusters 2–6</text>
+
+        <!-- Cluster 7 -->
+        <rect x="854" y="190" width="128" height="108" rx="6" fill="rgba(52,211,153,0.13)" stroke="#34d399" stroke-width="1"/>
+        <text x="918" y="208" text-anchor="middle" font-size="11.5" font-weight="700">Cluster 7 (SLR2)</text>
+        <text x="918" y="224" text-anchor="middle" font-size="10" class="mono muted">Local Row Reg[16]</text>
+        <rect x="864" y="232" width="108" height="24" rx="4" fill="rgba(56,189,248,0.2)"/>
+        <text x="918" y="248" text-anchor="middle" font-size="10" class="mono">16× 16:1 MUXF8</text>
+        <rect x="864" y="262" width="108" height="26" rx="4" fill="rgba(52,211,153,0.22)"/>
+        <text x="918" y="279" text-anchor="middle" font-size="10" class="mono">Local INT32 Acc</text>
+
+        <!-- RapidStream Tag -->
+        <rect x="994" y="190" width="82" height="108" rx="6" fill="rgba(251,191,36,0.12)" stroke="#fbbf24" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="1035" y="226" text-anchor="middle" font-size="10.5" font-weight="700" style="fill:#fbbf24">8× Lower</text>
+        <text x="1035" y="243" text-anchor="middle" font-size="10.5" font-weight="700" style="fill:#fbbf24">Max</text>
+        <text x="1035" y="260" text-anchor="middle" font-size="10.5" font-weight="700" style="fill:#fbbf24">Fanout</text>
+        <text x="1035" y="280" text-anchor="middle" font-size="9.5" class="mono muted">SLR Reg</text>
+
+        <!-- Stage 2 Output -->
+        <rect x="500" y="330" width="588" height="108" rx="8" fill="rgba(52,211,153,0.12)" stroke="#34d399" stroke-width="1.2"/>
+        <text x="514" y="352" font-size="12" font-weight="700">Stage 2: Cross-SLR Registered Reduction &amp; Dequantization Output</text>
+        <text x="514" y="372" font-size="11" class="mono muted">• Registered AXI-Stream (tapa::stream) joins cluster partial sums across SLR boundaries</text>
+        <text x="514" y="390" font-size="11" class="mono muted">• Linear Mode: row_scale_bf16 already applied → direct FP32/BF16 output accumulation</text>
+        <text x="514" y="408" font-size="11" class="mono muted">• Attn Mode:   INT32 accumulator × single static scale_qk / scale_sv → merge with Bypass</text>
+        <text x="514" y="426" font-size="11" class="mono" style="fill:#34d399">Throughput: 8 clusters × 16 lookups = 128 parallel 2D-LUT lookups/cycle @ 275–300 MHz</text>
+
+        <!-- Arrows -->
+        <line x1="445" y1="406" x2="498" y2="96" stroke="#818cf8" stroke-width="2" marker-end="url(#arr-blue)"/>
+        <line x1="794" y1="138" x2="794" y2="155" stroke="#818cf8" stroke-width="2" marker-end="url(#arr-green)"/>
+        <line x1="794" y1="312" x2="794" y2="329" stroke="#34d399" stroke-width="2" marker-end="url(#arr-green)"/>
+      </svg>
+    </div>
+
+    <div class="callout">
+      <strong>Why Hierarchical Clustering Breaks the 80.2% CLB Wall:</strong>
+      In LUT-LLM, replicating row registers to drive wide flat Value-Copy MUXes creates severe intra-CLB routing
+      contention (80.2% CLB at only 52.7% LUT). By pinning 8 independent 16-lane clusters directly beside URAM columns
+      and inserting RapidStream pipeline registers at SLR boundaries, UniLUT-LLM cuts peak net fanout by <strong>8&times;</strong>
+      and targets <strong>&lt;65% CLB</strong> at 275–300 MHz.
+    </div>
+  </section>
+
+  <!-- SECTION 5: COMPRESSED LINEAR 2D-LUT (G2) -->
+  <section id="linear-lut">
+    <h3 class="sec-title"><span class="sec-num">05</span> 4-bit Mirror-Consolidated Linear 2D-LUT (Solving G2)</h3>
+    <p>
+      For a linear projection <code>Y = XW</code> partitioned into groups of <code>G = 512</code> weight subvectors
+      (<code>v = 2</code>, so <code>1,024</code> weights per group), UniLUT-LLM cuts off-chip linear storage from
+      LUT-LLM's <strong>10.00 bit/param</strong> down to <strong>4.50 bit/param</strong> without losing sub-1-bit VQ compute efficiency:
+    </p>
+
+    <div class="card-grid-2">
+      <div class="card">
+        <h5><span class="pill pill-blue">STEP 1 • 2× LOSSLESS</span> Antipodal Mirror Consolidation</h5>
+        <p>
+          Post-RMSNorm and SwiGLU activations are zero-mean symmetric. We train <code>32</code> canonical centroids
+          in the half-plane and mirror <code>C<sub>A</sub>[r + 32] = -C<sub>A</sub>[r]</code>. Because dot products are linear:
+        </p>
+        <div class="eq-box">T[r + 32, j] = (-C_A[r]) · C_W[j] = -T[r, j]</div>
+        <p>
+          Only rows <code>0..31</code> are stored in HBM. At runtime, MSB <code>a_idx[5]</code> simply toggles the
+          sign bit of the fetched table entry — <strong>halving table size from 8.0 → 4.0 bit/param</strong> with zero overhead.
+        </p>
+      </div>
+
+      <div class="card">
+        <h5><span class="pill pill-indigo">STEP 2 • 2× COMPRESSION</span> Row-Wise NF4 Quantization</h5>
+        <p>
+          Each canonical row <code>r ∈ [0..31]</code> (16 entries) is normalized by its row maximum
+          <code>S<sub>r</sub> = max<sub>j</sub> |T[r, j]|</code> (stored as <strong>BF16</strong>, 2 B/row) and mapped
+          to a 16-level nonlinear codebook (<code>NF4_LEVELS[16]</code>, denser near zero for Gaussian inner products).
+        </p>
+        <div class="eq-box">
+Table:   (32 × 16 × 4b) / 1024 = 2.00 bit/param
+Scales:  (32 × 16b BF16) / 1024 = 0.50 bit/param
+W-Index: (512 × 4b) / 1024      = 2.00 bit/param
+------------------------------------------------
+TOTAL:                           4.50 bit/param
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 6: ROPE AA-COVQ ATTENTION & SPARSE BYPASS (G1) -->
+  <section id="attn-covq">
+    <h3 class="sec-title"><span class="sec-num">06</span> RoPE-Aware AA-CoVQ Attention &amp; Sparse Outlier Bypass (Solving G1)</h3>
+    <p>
+      Self-attention poses three unique challenges compared to linear projections: (1) dynamic activation–activation
+      products (no static weights), (2) position-dependent RoPE rotations, and (3) heavy-tailed outlier channels +
+      attention-sink tokens. UniLUT-LLM resolves all three cleanly in hardware:
+    </p>
+
+    <div class="diagram-box">
+      <div class="diagram-header">
+        <span class="diagram-title">Figure 3 — RoPE-Aware AA-CoVQ Attention, QLUT CDF Binner &amp; Exact Residual Bypass Datapath</span>
+        <div class="diagram-legend">
+          <span class="legend-item"><span class="dot" style="background:#34d399"></span>On-Chip 4 KB 2D-LUT Path (0 DSP)</span>
+          <span class="legend-item"><span class="dot" style="background:#fbbf24"></span>Sparse Residual &amp; Sink Bypass</span>
+          <span class="legend-item"><span class="dot" style="background:#c084fc"></span>PWL Softmax + QLUT CDF Binner</span>
+        </div>
+      </div>
+
+      <svg class="arch-svg" viewBox="0 0 1120 430" xmlns="http://www.w3.org/2000/svg">
+        <!-- QK^T SECTION -->
+        <rect x="16" y="16" width="528" height="398" rx="12" fill="rgba(52,211,153,0.05)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="32" y="38" font-size="12.5" font-weight="700" class="mono" style="fill:#34d399">1. QK^T ENGINE (ROPE-ALIGNED v=2 + 4 KB T_QK)</text>
+
+        <rect x="32" y="54" width="236" height="66" rx="7" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1.1"/>
+        <text x="150" y="74" text-anchor="middle" font-size="12" font-weight="700">Post-RoPE Query Q (v=2 pairs)</text>
+        <text x="150" y="91" text-anchor="middle" font-size="10.5" class="mono muted">‖R_θ x‖₂ = ‖x‖₂ (norm-preserving!)</text>
+        <text x="150" y="107" text-anchor="middle" font-size="10.5" class="mono muted">BPCSU → q_idx[5:0] + Top-2% ΔQ</text>
+
+        <rect x="288" y="54" width="240" height="66" rx="7" fill="rgba(52,211,153,0.12)" stroke="#34d399" stroke-width="1.1"/>
+        <text x="408" y="74" text-anchor="middle" font-size="12" font-weight="700">Compressed K-Cache [0..L-1]</text>
+        <text x="408" y="91" text-anchor="middle" font-size="10.5" class="mono muted">t &lt; 4: Sink Buffer (BF16, 2 KB)</text>
+        <text x="408" y="107" text-anchor="middle" font-size="10.5" class="mono muted">t ≥ 4: 6-bit k_idx (3.0 b/e) + ΔK</text>
+
+        <!-- T_QK BRAM -->
+        <rect x="32" y="146" width="236" height="106" rx="8" fill="rgba(52,211,153,0.16)" stroke="#34d399" stroke-width="1.4"/>
+        <text x="150" y="168" text-anchor="middle" font-size="12.5" font-weight="700">Bank B: Static 4 KB T_QK</text>
+        <text x="150" y="186" text-anchor="middle" font-size="11" class="mono">T_QK[q_idx, k_idx] = C_Q · C_K</text>
+        <text x="150" y="204" text-anchor="middle" font-size="10.5" class="mono muted">64 × 64 INT8 (1 BRAM36 / bank)</text>
+        <text x="150" y="221" text-anchor="middle" font-size="10.5" class="mono muted">INT32 Accum × scale_qk → Q̂·K̂</text>
+        <text x="150" y="239" text-anchor="middle" font-size="10" class="mono" style="fill:#34d399">Zero HBM Table Traffic • 0 DSP</text>
+
+        <!-- Bypass QK -->
+        <rect x="288" y="146" width="240" height="106" rx="8" fill="rgba(251,191,36,0.14)" stroke="#fbbf24" stroke-width="1.4"/>
+        <text x="408" y="168" text-anchor="middle" font-size="12.5" font-weight="700">Sparse Bypass Lane (QK^T)</text>
+        <text x="408" y="187" text-anchor="middle" font-size="10.5" class="mono">if (t &lt; 4): BF16(Q · K_sink)</text>
+        <text x="408" y="205" text-anchor="middle" font-size="10.5" class="mono">else: ΔQ·K̂ + Q̂·ΔK + ΔQ·ΔK</text>
+        <text x="408" y="223" text-anchor="middle" font-size="10.5" class="mono muted">Only ~4% MACs (top-2% Q + K)</text>
+        <text x="408" y="239" text-anchor="middle" font-size="10" class="mono" style="fill:#fbbf24">Exact on outlier coordinates!</text>
+
+        <!-- Merge & Softmax -->
+        <rect x="32" y="278" width="496" height="120" rx="8" fill="rgba(192,132,252,0.12)" stroke="#c084fc" stroke-width="1.4"/>
+        <text x="280" y="300" text-anchor="middle" font-size="12.5" font-weight="700">PWL Softmax + QLUT 5-Stage Non-Uniform CDF Binner</text>
+        <text x="280" y="320" text-anchor="middle" font-size="11" class="mono">1. s_t = (Q̂·K̂ + Bypass) / √d_h  →  max-sub  →  PWL_EXP(s_t) × PWL_RECIP(Σ)</text>
+        <text x="280" y="340" text-anchor="middle" font-size="11" class="mono">2. 5-Stage Binary Comparator Tree maps S_t ∈ [0, 1] → 5-bit s_bin[4:0]</text>
+        <text x="280" y="360" text-anchor="middle" font-size="10.5" class="mono muted">Bins 0..25: Empirical CDF quantiles (dense near 0)  |  Bins 26..31: Tail [0.25, 1.0]</text>
+        <text x="280" y="382" text-anchor="middle" font-size="10.5" class="mono" style="fill:#c084fc">Outputs: s_bin[4:0] (to Bank B T_SV) &amp; BF16 S_t (to Bypass Lane)</text>
+
+        <line x1="150" y1="120" x2="150" y2="144" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+        <line x1="408" y1="120" x2="408" y2="144" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arr-amber)"/>
+        <line x1="340" y1="120" x2="210" y2="144" stroke="#34d399" stroke-width="1.6" marker-end="url(#arr-green)"/>
+        <line x1="150" y1="252" x2="150" y2="276" stroke="#34d399" stroke-width="1.8" marker-end="url(#arr-green)"/>
+        <line x1="408" y1="252" x2="408" y2="276" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arr-amber)"/>
+
+        <!-- SV SECTION -->
+        <rect x="572" y="16" width="532" height="398" rx="12" fill="rgba(56,189,248,0.05)" stroke="#38bdf8" stroke-width="1.5"/>
+        <text x="588" y="38" font-size="12.5" font-weight="700" class="mono" style="fill:#38bdf8">2. SV CONTEXT ENGINE (4 KB T_SV + SPARSE ΔV)</text>
+
+        <rect x="588" y="54" width="500" height="66" rx="7" fill="rgba(52,211,153,0.12)" stroke="#34d399" stroke-width="1.1"/>
+        <text x="838" y="74" text-anchor="middle" font-size="12" font-weight="700">Compressed V-Cache [0..L-1]</text>
+        <text x="838" y="92" text-anchor="middle" font-size="10.5" class="mono muted">t &lt; 4: Sink V Buffer (BF16)  |  t ≥ 4: 6-bit v_idx[5:0] (3.0 bit/elem) + Top-2% ΔV</text>
+        <text x="838" y="108" text-anchor="middle" font-size="10.5" class="mono muted">64×64 head_dim=64 → 32 pairs × 6b = 24 Bytes/token (vs 128 B FP16)</text>
+
+        <!-- T_SV BRAM -->
+        <rect x="588" y="146" width="242" height="122" rx="8" fill="rgba(52,211,153,0.16)" stroke="#34d399" stroke-width="1.4"/>
+        <text x="709" y="168" text-anchor="middle" font-size="12.5" font-weight="700">Bank B: Static 4 KB T_SV</text>
+        <text x="709" y="187" text-anchor="middle" font-size="11" class="mono">T_SV[s_bin, v_idx, 0..1]</text>
+        <text x="709" y="205" text-anchor="middle" font-size="10.5" class="mono muted">= bin_center[s_bin] × C_V[v_idx]</text>
+        <text x="709" y="223" text-anchor="middle" font-size="10.5" class="mono muted">32 × 64 × 2 INT8 = 4,096 Bytes</text>
+        <text x="709" y="241" text-anchor="middle" font-size="10.5" class="mono muted">Returns v=2 output pair/lookup</text>
+        <text x="709" y="257" text-anchor="middle" font-size="10" class="mono" style="fill:#34d399">Zero Multipliers • INT32 Acc</text>
+
+        <!-- Bypass SV -->
+        <rect x="848" y="146" width="240" height="122" rx="8" fill="rgba(251,191,36,0.14)" stroke="#fbbf24" stroke-width="1.4"/>
+        <text x="968" y="168" text-anchor="middle" font-size="12.5" font-weight="700">Sparse Bypass Lane (SV)</text>
+        <text x="968" y="190" text-anchor="middle" font-size="10.5" class="mono">if (t &lt; 4): S_t · V_sink[t]</text>
+        <text x="968" y="210" text-anchor="middle" font-size="10.5" class="mono">else: S_t · ΔV_t (top-2%)</text>
+        <text x="968" y="232" text-anchor="middle" font-size="10.5" class="mono muted">Preserves exact value spikes</text>
+        <text x="968" y="252" text-anchor="middle" font-size="10" class="mono" style="fill:#fbbf24">~2% MACs vs FP32 Attention</text>
+
+        <!-- Context Output -->
+        <rect x="588" y="298" width="500" height="100" rx="8" fill="rgba(56,189,248,0.14)" stroke="#38bdf8" stroke-width="1.4"/>
+        <text x="838" y="322" text-anchor="middle" font-size="13" font-weight="700">Final Attention Head Context Output O_attn[d_head]</text>
+        <text x="838" y="344" text-anchor="middle" font-size="11.5" class="mono">O_attn[d] = (INT32_Acc[d] × scale_sv) + Bypass_Acc[d]</text>
+        <text x="838" y="366" text-anchor="middle" font-size="11" class="mono muted">Directly streams into BPCSU → Bank A Linear Mode for W_O projection (1-cycle switch)</text>
+        <text x="838" y="384" text-anchor="middle" font-size="10.5" class="mono" style="fill:#38bdf8">Total Attention MAC Offload to 2D-LUT: ~90%–96% at 1K–4K context!</text>
+
+        <!-- Cross Arrow Softmax -> SV -->
+        <path d="M 528 338 L 556 338 L 556 207 L 586 207" fill="none" stroke="#c084fc" stroke-width="2" marker-end="url(#arr-purple)"/>
+        <line x1="709" y1="120" x2="709" y2="144" stroke="#34d399" stroke-width="1.8" marker-end="url(#arr-green)"/>
+        <line x1="968" y1="120" x2="968" y2="144" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arr-amber)"/>
+        <line x1="709" y1="268" x2="709" y2="296" stroke="#34d399" stroke-width="1.8" marker-end="url(#arr-green)"/>
+        <line x1="968" y1="268" x2="968" y2="296" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arr-amber)"/>
+      </svg>
+    </div>
+
+    <div class="callout warn">
+      <strong>Exactness Proof of the Sparse Residual Decomposition:</strong>
+      Because <code>Q = Q̂ + ΔQ</code> and <code>K = K̂ + ΔK</code> (where <code>ΔQ, ΔK</code> are non-zero only on the top <code>p%</code> highest-error <code>v=2</code> pairs),
+      computing <code>Q̂·K̂</code> uniformly on the 2D-LUT engine and adding <code>ΔQ·K̂ + Q̂·ΔK + ΔQ·ΔK</code> on the parallel Bypass Lane recovers the
+      <strong>exact dot product</strong> on every outlier coordinate with <strong>zero control-flow divergence</strong> inside 2D-PSum.
+    </div>
+  </section>
+
+  <!-- SECTION 7: PIECEWISE-LINEAR LUT SFU -->
+  <section id="pwl-sfu">
+    <h3 class="sec-title"><span class="sec-num">07</span> 16-bit Piecewise-Linear LUT Special Function Unit (SFU)</h3>
+    <p>
+      In TENET-ASIC, the floating-point Special Nonlinear Unit (SNU) alone consumes <strong>11.2 mm&sup2; (12.3% area)</strong>
+      and <strong>637.9 mW (11.2% power)</strong>. UniLUT-LLM replaces FP32 transcendentals with four 64-segment
+      fixed-point piecewise-linear (PWL) ROMs evaluated via a single shift-and-interpolate formula:
+    </p>
+
+    <div class="eq-box">
+      seg_idx = u &gt;&gt; 9  (6-bit ROM addr)   |   frac = u &amp; 0x1FF  (9-bit intra-segment offset)<br/>
+      y_fixed = ROM[seg_idx].y0 + ((int32_t)(ROM[seg_idx].dy) * frac) &gt;&gt; 9
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>SFU Primitive</th>
+            <th>Used In</th>
+            <th>Input Normalization &amp; Domain</th>
+            <th>Fixed-Point Format</th>
+            <th>ROM Size</th>
+            <th>Max Error vs FP32</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="mono"><strong>PWL_EXP</strong></td>
+            <td>Softmax</td>
+            <td>Max-subtracted <code>x ∈ [-8.0, 0.0]</code> (guarantees no overflow)</td>
+            <td class="mono">Q2.14 (int16)</td>
+            <td class="mono">256 B</td>
+            <td class="mono c-emerald">&lt; 5.0 × 10⁻⁵ abs</td>
+          </tr>
+          <tr>
+            <td class="mono"><strong>PWL_RECIP</strong></td>
+            <td>Softmax <code>1/Σ</code></td>
+            <td>Leading-one normalize <code>x = m·2^e, m ∈ [1, 2)</code>; shift by <code>-e</code></td>
+            <td class="mono">Q2.14 (int16)</td>
+            <td class="mono">256 B</td>
+            <td class="mono c-emerald">&lt; 6.5 × 10⁻⁵ rel</td>
+          </tr>
+          <tr>
+            <td class="mono"><strong>PWL_RSQRT</strong></td>
+            <td>RMSNorm</td>
+            <td>Even-exp normalize <code>x = m·2^(2k), m ∈ [1, 4)</code>; shift by <code>-k</code></td>
+            <td class="mono">Q2.14 (int16)</td>
+            <td class="mono">256 B</td>
+            <td class="mono c-emerald">&lt; 1.0 × 10⁻⁴ rel</td>
+          </tr>
+          <tr>
+            <td class="mono"><strong>PWL_SILU</strong></td>
+            <td>SwiGLU FFN</td>
+            <td><code>x ∈ [-8.0, 8.0]</code> (saturates 0 below -8, linear <code>x</code> above +8)</td>
+            <td class="mono">Q4.11 (int16)</td>
+            <td class="mono">256 B</td>
+            <td class="mono c-emerald">&lt; 1.2 × 10⁻³ abs</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SECTION 8: LPSA FUSED PIPELINE SCHEDULE -->
+  <section id="pipeline">
+    <h3 class="sec-title"><span class="sec-num">08</span> LPSA-Style Fused Decode Pipeline &amp; 1-Cycle Mode Switching</h3>
+    <p>
+      To avoid pipeline flushes when sharing the same 2D-PSum engine between Linear and Attention phases,
+      Bank A (URAM ping-pong) and Bank B (BRAM static resident) operate concurrently. Mode transitions flip a
+      single 2-bit select register at chunk/head boundaries in <strong>1 clock cycle</strong>, while HBM DMA
+      prefetches the next Linear projection (<code>W_O</code>) during Attention execution.
+    </p>
+
+    <div class="diagram-box">
+      <div class="diagram-header">
+        <span class="diagram-title">Figure 4 — Fused Single-Token Decode Pipeline Timeline (1 Transformer Layer)</span>
+        <div class="diagram-legend">
+          <span class="legend-item"><span class="dot" style="background:#38bdf8"></span>Bank A (Linear)</span>
+          <span class="legend-item"><span class="dot" style="background:#34d399"></span>Bank B (Attention)</span>
+          <span class="legend-item"><span class="dot" style="background:#fbbf24"></span>Parallel Bypass</span>
+          <span class="legend-item"><span class="dot" style="background:#c084fc"></span>PWL SFU</span>
+        </div>
+      </div>
+
+      <svg class="arch-svg" viewBox="0 0 1120 290" xmlns="http://www.w3.org/2000/svg">
+        <!-- Grid vertical phase dividers -->
+        <line x1="160" y1="36" x2="160" y2="262" stroke="#334155" stroke-width="1"/>
+        <line x1="360" y1="36" x2="360" y2="262" stroke="#334155" stroke-width="1" stroke-dasharray="4,4"/>
+        <line x1="470" y1="36" x2="470" y2="262" stroke="#334155" stroke-width="1" stroke-dasharray="4,4"/>
+        <line x1="690" y1="36" x2="690" y2="262" stroke="#334155" stroke-width="1" stroke-dasharray="4,4"/>
+        <line x1="810" y1="36" x2="810" y2="262" stroke="#334155" stroke-width="1" stroke-dasharray="4,4"/>
+        <line x1="1095" y1="36" x2="1095" y2="262" stroke="#334155" stroke-width="1"/>
+
+        <!-- Phase Headers -->
+        <text x="260" y="24" text-anchor="middle" font-size="11.5" font-weight="700" class="mono" style="fill:#38bdf8">Phase 1: Norm + QKV</text>
+        <text x="415" y="24" text-anchor="middle" font-size="11.5" font-weight="700" class="mono" style="fill:#c084fc">Phase 2: RoPE+KV</text>
+        <text x="580" y="24" text-anchor="middle" font-size="11.5" font-weight="700" class="mono" style="fill:#34d399">Phase 3: QK^T → SM → SV</text>
+        <text x="750" y="24" text-anchor="middle" font-size="11.5" font-weight="700" class="mono" style="fill:#38bdf8">Phase 4: W_O</text>
+        <text x="952" y="24" text-anchor="middle" font-size="11.5" font-weight="700" class="mono" style="fill:#38bdf8">Phase 5: Norm + SwiGLU FFN</text>
+
+        <!-- Lane Labels -->
+        <text x="148" y="66" text-anchor="end" font-size="12" font-weight="700" class="mono">HBM DMA</text>
+        <text x="148" y="106" text-anchor="end" font-size="12" font-weight="700" class="mono">BPCSU (INT8)</text>
+        <text x="148" y="146" text-anchor="end" font-size="12" font-weight="700" class="mono">2D-PSum Core</text>
+        <text x="148" y="186" text-anchor="end" font-size="12" font-weight="700" class="mono">Bypass Lane</text>
+        <text x="148" y="226" text-anchor="end" font-size="12" font-weight="700" class="mono">PWL-LUT SFU</text>
+
+        <!-- Row backgrounds -->
+        <rect x="160" y="46" width="935" height="32" fill="rgba(148,163,184,0.05)"/>
+        <rect x="160" y="86" width="935" height="32" fill="rgba(148,163,184,0.02)"/>
+        <rect x="160" y="126" width="935" height="32" fill="rgba(148,163,184,0.05)"/>
+        <rect x="160" y="166" width="935" height="32" fill="rgba(148,163,184,0.02)"/>
+        <rect x="160" y="206" width="935" height="32" fill="rgba(148,163,184,0.05)"/>
+
+        <!-- HBM DMA bars -->
+        <rect x="166" y="50" width="188" height="24" rx="5" fill="rgba(56,189,248,0.25)" stroke="#38bdf8"/>
+        <text x="260" y="66" text-anchor="middle" font-size="10.5" class="mono">Stream W_QKV (4.5 b/p)</text>
+
+        <rect x="405" y="50" width="60" height="24" rx="5" fill="rgba(52,211,153,0.25)" stroke="#34d399"/>
+        <text x="435" y="66" text-anchor="middle" font-size="10" class="mono">Wr KV</text>
+
+        <rect x="476" y="50" width="136" height="24" rx="5" fill="rgba(52,211,153,0.25)" stroke="#34d399"/>
+        <text x="544" y="66" text-anchor="middle" font-size="10.5" class="mono">Rd 6b K/V Idx</text>
+
+        <rect x="618" y="50" width="180" height="24" rx="5" fill="rgba(56,189,248,0.25)" stroke="#38bdf8"/>
+        <text x="708" y="66" text-anchor="middle" font-size="10.5" class="mono">Prefetch W_O → Bank A1</text>
+
+        <rect x="816" y="50" width="272" height="24" rx="5" fill="rgba(56,189,248,0.25)" stroke="#38bdf8"/>
+        <text x="952" y="66" text-anchor="middle" font-size="10.5" class="mono">Stream W_Gate / W_Up / W_Down (4.5 b/p)</text>
+
+        <!-- BPCSU bars -->
+        <rect x="206" y="90" width="44" height="24" rx="5" fill="rgba(56,189,248,0.28)" stroke="#38bdf8"/>
+        <text x="228" y="106" text-anchor="middle" font-size="10" class="mono">Enc X</text>
+
+        <rect x="405" y="90" width="60" height="24" rx="5" fill="rgba(52,211,153,0.28)" stroke="#34d399"/>
+        <text x="435" y="106" text-anchor="middle" font-size="10" class="mono">Enc QKV</text>
+
+        <rect x="694" y="90" width="40" height="24" rx="5" fill="rgba(56,189,248,0.28)" stroke="#38bdf8"/>
+        <text x="714" y="106" text-anchor="middle" font-size="10" class="mono">Enc O</text>
+
+        <rect x="844" y="90" width="44" height="24" rx="5" fill="rgba(56,189,248,0.28)" stroke="#38bdf8"/>
+        <text x="866" y="106" text-anchor="middle" font-size="10" class="mono">Enc H1</text>
+
+        <rect x="980" y="90" width="46" height="24" rx="5" fill="rgba(56,189,248,0.28)" stroke="#38bdf8"/>
+        <text x="1003" y="106" text-anchor="middle" font-size="10" class="mono">Enc Act</text>
+
+        <!-- 2D-PSum bars -->
+        <rect x="234" y="130" width="122" height="24" rx="5" fill="rgba(56,189,248,0.32)" stroke="#38bdf8" stroke-width="1.4"/>
+        <text x="295" y="146" text-anchor="middle" font-size="10.5" font-weight="700" class="mono">Bank A: QKV</text>
+
+        <rect x="476" y="130" width="94" height="24" rx="5" fill="rgba(52,211,153,0.32)" stroke="#34d399" stroke-width="1.4"/>
+        <text x="523" y="146" text-anchor="middle" font-size="10.5" font-weight="700" class="mono">Bank B: QK^T</text>
+
+        <rect x="598" y="130" width="88" height="24" rx="5" fill="rgba(52,211,153,0.32)" stroke="#34d399" stroke-width="1.4"/>
+        <text x="642" y="146" text-anchor="middle" font-size="10.5" font-weight="700" class="mono">Bank B: SV</text>
+
+        <rect x="716" y="130" width="88" height="24" rx="5" fill="rgba(56,189,248,0.32)" stroke="#38bdf8" stroke-width="1.4"/>
+        <text x="760" y="146" text-anchor="middle" font-size="10.5" font-weight="700" class="mono">Bank A: W_O</text>
+
+        <rect x="872" y="130" width="92" height="24" rx="5" fill="rgba(56,189,248,0.32)" stroke="#38bdf8" stroke-width="1.4"/>
+        <text x="918" y="146" text-anchor="middle" font-size="10.5" font-weight="700" class="mono">Bank A: G/U</text>
+
+        <rect x="1008" y="130" width="80" height="24" rx="5" fill="rgba(56,189,248,0.32)" stroke="#38bdf8" stroke-width="1.4"/>
+        <text x="1048" y="146" text-anchor="middle" font-size="10.5" font-weight="700" class="mono">Bank A: Dn</text>
+
+        <!-- Bypass Lane bars -->
+        <rect x="476" y="170" width="94" height="24" rx="5" fill="rgba(251,191,36,0.28)" stroke="#fbbf24"/>
+        <text x="523" y="186" text-anchor="middle" font-size="10" class="mono">Sink + ΔQ/ΔK</text>
+
+        <rect x="598" y="170" width="88" height="24" rx="5" fill="rgba(251,191,36,0.28)" stroke="#fbbf24"/>
+        <text x="642" y="186" text-anchor="middle" font-size="10" class="mono">Sink + S·ΔV</text>
+
+        <!-- SFU bars -->
+        <rect x="166" y="210" width="48" height="24" rx="5" fill="rgba(192,132,252,0.28)" stroke="#c084fc"/>
+        <text x="190" y="226" text-anchor="middle" font-size="10" class="mono">RMS</text>
+
+        <rect x="366" y="210" width="46" height="24" rx="5" fill="rgba(192,132,252,0.28)" stroke="#c084fc"/>
+        <text x="389" y="226" text-anchor="middle" font-size="10" class="mono">RoPE</text>
+
+        <rect x="562" y="210" width="44" height="24" rx="5" fill="rgba(192,132,252,0.28)" stroke="#c084fc"/>
+        <text x="584" y="226" text-anchor="middle" font-size="10" class="mono">SM+CDF</text>
+
+        <rect x="814" y="210" width="40" height="24" rx="5" fill="rgba(192,132,252,0.28)" stroke="#c084fc"/>
+        <text x="834" y="226" text-anchor="middle" font-size="10" class="mono">RMS</text>
+
+        <rect x="954" y="210" width="44" height="24" rx="5" fill="rgba(192,132,252,0.28)" stroke="#c084fc"/>
+        <text x="976" y="226" text-anchor="middle" font-size="10" class="mono">SiLU</text>
+
+        <!-- 1-Cycle Switch annotations -->
+        <text x="473" y="274" text-anchor="middle" font-size="10" class="mono" style="fill:#34d399">▲ 1-cyc A→B</text>
+        <text x="692" y="274" text-anchor="middle" font-size="10" class="mono" style="fill:#38bdf8">▲ 1-cyc B→A</text>
+      </svg>
+    </div>
+  </section>
+
+  <!-- SECTION 9: INTERACTIVE ROOFLINE & STORAGE EXPLORER -->
+  <section id="calculator">
+    <h3 class="sec-title"><span class="sec-num">09</span> Interactive Storage &amp; Roofline Explorer</h3>
+    <p>
+      Adjust the target LLM scale, context length, linear group size <code>G</code>, and sparse outlier ratio
+      <code>p</code> below to inspect exact off-chip HBM footprints and KV-cache compression ratios compared to
+      FP16 and LUT-LLM (10.0 bit/param).
+    </p>
+
+    <div class="calc-panel">
+      <div class="calc-controls">
+        <div class="ctrl">
+          <label for="modelSel">Target LLM Architecture</label>
+          <select id="modelSel">
+            <option value="poc">PoC Scaled (1 Layer, D=256)</option>
+            <option value="llama1b">Llama-3.2 1B (16L, D=2048)</option>
+            <option value="qwen17b" selected>Qwen 3 1.7B (28L, D=2048)</option>
+            <option value="llama3b">Llama-3.2 3B (28L, D=3072)</option>
+            <option value="qwen32b">Qwen 3 32B (64L, D=5120)</option>
+          </select>
+        </div>
+        <div class="ctrl">
+          <label for="ctxSel">Context Length (L tokens)</label>
+          <select id="ctxSel">
+            <option value="256">256 tokens (LUT-LLM short)</option>
+            <option value="1024">1,024 tokens</option>
+            <option value="2048" selected>2,048 tokens</option>
+            <option value="4096">4,096 tokens (Long Context)</option>
+          </select>
+        </div>
+        <div class="ctrl">
+          <label for="groupSel">Linear Co-VQ Group Size (G)</label>
+          <select id="groupSel">
+            <option value="256">G = 256 (higher acc, 7.0 b/p)</option>
+            <option value="512" selected>G = 512 (Default: 4.50 b/p)</option>
+            <option value="1024">G = 1024 (ultra-compact: 3.25 b/p)</option>
+          </select>
+        </div>
+        <div class="ctrl">
+          <label for="outRange">Sparse Outlier Ratio p: <span id="outVal" class="c-amber">2.0%</span></label>
+          <input id="outRange" type="range" min="0" max="5" step="0.5" value="2" />
+        </div>
+      </div>
+
+      <div class="card-grid-2" style="margin-top:0;">
+        <div>
+          <h5 style="margin:0 0 12px; font-size:14px;">Linear Off-Chip Model Footprint (GB)</h5>
+          <div class="bar-chart" id="linChart"></div>
+        </div>
+        <div>
+          <h5 style="margin:0 0 12px; font-size:14px;">KV-Cache Off-Chip Footprint (MB)</h5>
+          <div class="bar-chart" id="kvChart"></div>
+        </div>
+      </div>
+
+      <div class="eq-box" id="calcSummary" style="margin-top:16px; margin-bottom:0;"></div>
+    </div>
+  </section>
+
+  <!-- SECTION 10: FPGA RESOURCE & DSP BUDGET -->
+  <section id="resources">
+    <h3 class="sec-title"><span class="sec-num">10</span> FPGA Resource &amp; DSP Budget (AMD Alveo V80 Target)</h3>
+    <p>
+      Comparing measured post-P&amp;R resources of <strong>LUT-LLM</strong> on AMD Alveo V80 (7 nm, 250 MHz, 10,848 DSPs)
+      against the projected architectural budget of <strong>UniLUT-LLM</strong>:
+    </p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Subsystem / Resource</th>
+            <th>LUT-LLM (Measured V80)</th>
+            <th>UniLUT-LLM (Projected V80)</th>
+            <th>Architectural Mechanism</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>BPCSU Centroid Search</strong></td>
+            <td class="mono">FP32 Chebyshev (~1,400 DSP)</td>
+            <td class="mono c-emerald"><strong>0 DSP</strong> (INT8 LUT6+CARRY8)</td>
+            <td>Shared-scale INT8 Chebyshev + Antipodal Mirror Folding</td>
+          </tr>
+          <tr>
+            <td><strong>Linear + Attention 2D-PSum</strong></td>
+            <td class="mono">Linear only (0 DSP) + Attn (3,530 DSP)</td>
+            <td class="mono c-emerald"><strong>0 DSP</strong> (Time-Shared Linear &amp; Attn)</td>
+            <td>Bank A (URAM) + Bank B (8 KB BRAM) 1-Cycle Switch</td>
+          </tr>
+          <tr>
+            <td><strong>Sparse Outlier &amp; Sink Bypass</strong></td>
+            <td class="mono">N/A (Full FP32 Attention)</td>
+            <td class="mono c-amber"><strong>~128 – 256 DSP</strong></td>
+            <td>64 parallel BF16/INT8 MACs for top-2% outliers + 4 sinks</td>
+          </tr>
+          <tr>
+            <td><strong>Nonlinear SFU &amp; Scaling</strong></td>
+            <td class="mono">FP32 Softmax/RoPE/SwiGLU</td>
+            <td class="mono c-purple"><strong>~512 – 1,024 DSP</strong></td>
+            <td>16-bit Q4.12 PWL-LUT ROMs + RoPE &amp; final scale mults</td>
+          </tr>
+          <tr class="highlight-row">
+            <td><strong>Total DSP Utilization</strong></td>
+            <td class="mono c-rose">4,930 DSP (45.5%)</td>
+            <td class="mono c-emerald">~640 – 1,280 DSP (5.9% – 11.8%)</td>
+            <td><strong>74% – 87% DSP reduction</strong></td>
+          </tr>
+          <tr>
+            <td><strong>CLB Utilization / F<sub>max</sub></strong></td>
+            <td class="mono c-rose">80.2% CLB @ 250 MHz</td>
+            <td class="mono c-emerald"><strong>&lt; 65% – 70% CLB @ 275–300 MHz</strong></td>
+            <td>8 SLR/URAM-localized MUX clusters + RapidStream regs</td>
+          </tr>
+          <tr>
+            <td><strong>On-Chip Attention Table SRAM</strong></td>
+            <td class="mono">14% extra dataflow buffers</td>
+            <td class="mono c-emerald"><strong>8 KB / engine</strong> (4 KB T<sub>QK</sub> + 4 KB T<sub>SV</sub>)</td>
+            <td>2× BRAM36 resident in Bank B (zero HBM table traffic)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SECTION 11: C-SIM & HLS CODE TRACEABILITY -->
+  <section id="traceability">
+    <h3 class="sec-title"><span class="sec-num">11</span> C-Simulation Implementation &amp; Vitis HLS Traceability</h3>
+    <p>
+      Every microarchitectural block above is modeled bit-accurately in the standalone C++17 PoC under
+      <code>/mnt/d/Code/POC/csim/</code> and maps cleanly to Vitis HLS + TAPA synthesis pragmas for Step 2–3.
+    </p>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tab-map" type="button">Hardware ↔ C-Sim Mapping</button>
+      <button class="tab-btn" data-tab="tab-hls" type="button">Planned Vitis HLS / TAPA Pragmas</button>
+      <button class="tab-btn" data-tab="tab-run" type="button">Build &amp; Run C-Sim</button>
+    </div>
+
+    <div class="tab-pane active" id="tab-map">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Hardware Unit</th>
+              <th>C-Simulation Source</th>
+              <th>Key Functions / Structs</th>
+              <th>Verification Test</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Quantized INT8 BPCSU</strong></td>
+              <td class="mono">csim/include/unilut_quant.hpp</td>
+              <td class="mono">Codebook2D::bpcsu_search()</td>
+              <td>Test 2, 3, 4 (0-DSP op counter)</td>
+            </tr>
+            <tr>
+              <td><strong>4-bit Mirror Linear 2D-LUT</strong></td>
+              <td class="mono">csim/include/unilut_quant.hpp</td>
+              <td class="mono">LinearLutGroup, CompressedLinearLayer</td>
+              <td>Test 2 (4.50 vs 10.00 b/p audit)</td>
+            </tr>
+            <tr>
+              <td><strong>Bank B (4 KB T<sub>QK</sub> / T<sub>SV</sub>) + CDF</strong></td>
+              <td class="mono">csim/include/unilut_quant.hpp</td>
+              <td class="mono">AttentionLutBank, QlutCdfBinner</td>
+              <td>Test 3 &amp; 4 (5.33× KV compression)</td>
+            </tr>
+            <tr>
+              <td><strong>Dual-Mode Engine &amp; Bypass</strong></td>
+              <td class="mono">csim/include/unilut_engine.hpp</td>
+              <td class="mono">UniLutEngine::exec_linear_mode / exec_attention</td>
+              <td>Test 3 &amp; 4 (Ablation p=0..5%)</td>
+            </tr>
+            <tr>
+              <td><strong>16-bit PWL-LUT SFU</strong></td>
+              <td class="mono">csim/include/unilut_sfu.hpp</td>
+              <td class="mono">PiecewiseLutSfu (exp, recip, rsqrt, silu)</td>
+              <td>Test 1 (max err &lt; 1e-3 to 5e-3)</td>
+            </tr>
+            <tr>
+              <td><strong>FP32 Golden Reference</strong></td>
+              <td class="mono">csim/include/golden_ref.hpp</td>
+              <td class="mono">GoldenTransformerBlock (GQA+RoPE+SwiGLU)</td>
+              <td>SQNR, CosSim, RMSE reference</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="tab-pane" id="tab-hls">
+      <div class="eq-box">
+// 1. Quantized INT8 BPCSU (force LUT/CARRY8, 0 DSP)
+#pragma HLS PIPELINE II=1
+#pragma HLS ARRAY_PARTITION variable=centroids_i8 cyclic factor=16 dim=1
+#pragma HLS BIND_OP variable=dist op=sub impl=fabric
+
+// 2. Dual Ping-Pong LUT Banks (URAM for Bank A, BRAM for Static Bank B)
+#pragma HLS BIND_STORAGE variable=bank_a_nf4 type=ram_2p impl=uram
+#pragma HLS BIND_STORAGE variable=bank_b_tqk type=rom_2p impl=bram
+#pragma HLS BIND_STORAGE variable=bank_b_tsv type=rom_2p impl=bram
+
+// 3. 8-Cluster Hierarchical 2D-PSum (SLR-localized fanout &lt;= 8)
+#pragma HLS ARRAY_PARTITION variable=cluster_row_reg complete dim=1
+#pragma HLS UNROLL factor=16  // inside each of the 8 SLR-pinned TAPA tasks
+      </div>
+    </div>
+
+    <div class="tab-pane" id="tab-run">
+      <div class="eq-box">
+# Option A: Fast Native C++17 Simulation (g++ / clang++)
+cd /mnt/d/Code/POC/csim
+make run
+
+# Option B: CMake Build
+cd /mnt/d/Code/POC/csim
+cmake -S . -B build &amp;&amp; cmake --build build &amp;&amp; ./build/unilut_csim
+
+# Option C: AMD Vitis HLS 2024.2 C-Simulation
+cd /mnt/d/Code/POC/csim
+vitis_hls -f run_csim.tcl
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function() {
+  // Theme Toggle
+  const toggleBtn = document.getElementById('themeToggle');
+  const themeIcon = document.getElementById('themeIcon');
+  const themeText = document.getElementById('themeText');
+  let isLight = false;
+
+  toggleBtn.addEventListener('click', () => {
+    isLight = !isLight;
+    document.documentElement.setAttribute('data-theme', isLight ? 'light' : 'dark');
+    themeIcon.textContent = isLight ? '🌙' : '☀️';
+    themeText.textContent = isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode';
+  });
+
+  // Tabs
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  // Active TOC highlight on scroll
+  const sections = document.querySelectorAll('section[id]');
+  const navLinks = document.querySelectorAll('nav.toc a');
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        navLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + entry.target.id));
+      }
+    });
+  }, { rootMargin: '-20% 0px -70% 0px' });
+  sections.forEach(s => observer.observe(s));
+
+  // Interactive Roofline & Storage Calculator
+  const MODELS = {
+    poc:     { name: 'PoC Scaled (1L)',  layers: 1,  d: 256,  hq: 4,  hkv: 2,  dh: 64,  dff: 512  },
+    llama1b: { name: 'Llama-3.2 1B',     layers: 16, d: 2048, hq: 32, hkv: 8,  dh: 64,  dff: 8192 },
+    qwen17b: { name: 'Qwen 3 1.7B',      layers: 28, d: 2048, hq: 16, hkv: 8,  dh: 128, dff: 6144 },
+    llama3b: { name: 'Llama-3.2 3B',     layers: 28, d: 3072, hq: 24, hkv: 8,  dh: 128, dff: 8192 },
+    qwen32b: { name: 'Qwen 3 32B',       layers: 64, d: 5120, hq: 40, hkv: 8,  dh: 128, dff: 27648 }
+  };
+
+  const modelSel = document.getElementById('modelSel');
+  const ctxSel   = document.getElementById('ctxSel');
+  const groupSel = document.getElementById('groupSel');
+  const outRange = document.getElementById('outRange');
+  const outVal   = document.getElementById('outVal');
+  const linChart = document.getElementById('linChart');
+  const kvChart  = document.getElementById('kvChart');
+  const summary  = document.getElementById('calcSummary');
+
+  function renderBars(container, items, unit) {
+    const maxV = Math.max(...items.map(i => i.val), 1e-6);
+    container.innerHTML = items.map(it => {
+      const pct = Math.max(2, (it.val / maxV) * 100);
+      return `
+        <div class="bar-row">
+          <div style="font-weight:600;">${it.label}</div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:${pct.toFixed(1)}%; background:${it.color};"></div>
+          </div>
+          <div class="mono" style="text-align:right;">${it.val.toFixed(it.val < 1 ? 4 : 2)} ${unit}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function updateCalc() {
+    const m = MODELS[modelSel.value];
+    const L = parseInt(ctxSel.value, 10);
+    const G = parseInt(groupSel.value, 10);
+    const p = parseFloat(outRange.value) / 100.0;
+    outVal.textContent = (p * 100).toFixed(1) + '%';
+
+    const kvDim = m.hkv * m.dh;
+    const paramsPerLayer = (2 * m.d * m.d) + (2 * kvDim * m.d) + (3 * m.dff * m.d);
+    const totalParams = m.layers * paramsPerLayer;
+
+    // Bit/param formulas
+    const fp16Bpp = 16.0;
+    const lutllmBpp = (64 * 16 * 8) / (G * 2) + 2.0; // INT8 full table + 2.0 b/p idx
+    const unilutBpp = ((32 * 16 * 4) + (32 * 16)) / (G * 2) + 2.0; // 4b mirror + BF16 row + 2.0 b/p idx
+
+    const linFp16GB   = (totalParams * (fp16Bpp / 8)) / 1e9;
+    const linLutllmGB = (totalParams * (lutllmBpp / 8)) / 1e9;
+    const linUnilutGB = (totalParams * (unilutBpp / 8)) / 1e9;
+
+    // KV Cache formulas (2 tensors K & V, sink=4 tokens in BF16)
+    const sinkTokens = Math.min(4, L);
+    const kvElemsTotal = m.layers * 2 * m.hkv * m.dh * L;
+    const kvFp16MB = (kvElemsTotal * 2) / 1e6;
+    const kvInt8MB = (kvElemsTotal * 1) / 1e6;
+
+    const sinkBytes = m.layers * 2 * m.hkv * m.dh * sinkTokens * 2;
+    const nonSinkElems = m.layers * 2 * m.hkv * m.dh * (L - sinkTokens);
+    // 3.0 bit/elem base 6-bit index + p% pairs * 6 bytes / pair (= 3 bytes/elem * p)
+    const nonSinkBpe = 3.0 + (p * 24.0);
+    const kvUnilutMB = (sinkBytes + nonSinkElems * (nonSinkBpe / 8)) / 1e6;
+
+    renderBars(linChart, [
+      { label: `FP16 (${fp16Bpp.toFixed(1)} b/p)`, val: linFp16GB, color: '#64748b' },
+      { label: `LUT-LLM (${lutllmBpp.toFixed(2)} b/p)`, val: linLutllmGB, color: '#fb7185' },
+      { label: `UniLUT-LLM (${unilutBpp.toFixed(2)} b/p)`, val: linUnilutGB, color: '#38bdf8' }
+    ], 'GB');
+
+    renderBars(kvChart, [
+      { label: 'FP16 KV (16.0 b/e)', val: kvFp16MB, color: '#64748b' },
+      { label: 'INT8 KV (8.0 b/e)', val: kvInt8MB, color: '#fbbf24' },
+      { label: `UniLUT KV (${(kvUnilutMB / kvFp16MB * 16).toFixed(2)} b/e)`, val: kvUnilutMB, color: '#34d399' }
+    ], 'MB');
+
+    const linSavePct = (1 - unilutBpp / lutllmBpp) * 100;
+    const kvComp = kvFp16MB / kvUnilutMB;
+    // Attention MAC offload: non-sink tokens use 2D-LUT except ~2p (QK^T) and p (SV) bypass -> avg 1.5p
+    const nonSinkFrac = (L - sinkTokens) / L;
+    const offloadPct = nonSinkFrac * (1 - 1.5 * p) * 100;
+
+    summary.innerHTML =
+      `<strong>${m.name} @ L=${L}, G=${G}, p=${(p*100).toFixed(1)}%:</strong> ` +
+      `Linear HBM = <strong>${unilutBpp.toFixed(2)} b/p</strong> (${linSavePct.toFixed(1)}% less than LUT-LLM)  |  ` +
+      `KV-Cache = <strong>${kvComp.toFixed(2)}&times; compression</strong> vs FP16  |  ` +
+      `Attention MACs on 2D-LUT = <strong>${offloadPct.toFixed(1)}%</strong> (0 FP32 DSPs)`;
+  }
+
+  [modelSel, ctxSel, groupSel, outRange].forEach(el => el.addEventListener('input', updateCalc));
+  updateCalc();
+})();
+</script>
+</body>
+</html>

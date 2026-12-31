@@ -6,9 +6,11 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <numeric>
+#include <random>
 #include <vector>
 
 namespace unilut {
@@ -107,7 +109,8 @@ inline float sq_dist_2d(const Vec2f& a, const Vec2f& b) {
 
 inline Codebook2D train_codebook_2d(const std::vector<Vec2f>& samples,
                                     int num_centroids,
-                                    int max_iters = 25) {
+                                    int max_iters = 30,
+                                    float trim_percentile = 1.0f) {
     Codebook2D cb;
     cb.is_antipodal = false;
     cb.centroids_fp.assign(static_cast<size_t>(num_centroids), Vec2f{0.0f, 0.0f});
@@ -116,24 +119,63 @@ inline Codebook2D train_codebook_2d(const std::vector<Vec2f>& samples,
         return cb;
     }
 
-    const size_t n = samples.size();
+    // Optional percentile trimming so top-p% extreme outliers (handled by Bypass Lane)
+    // do not hijack VQ centroids or blow up INT8 table dynamic range.
+    std::vector<Vec2f> train_pts;
+    if (trim_percentile < 0.999f && samples.size() > static_cast<size_t>(num_centroids * 2)) {
+        std::vector<float> norms(samples.size());
+        for (size_t i = 0; i < samples.size(); ++i) {
+            norms[i] = samples[i][0] * samples[i][0] + samples[i][1] * samples[i][1];
+        }
+        std::vector<float> sorted_n = norms;
+        const size_t cut_idx = std::min(
+            sorted_n.size() - 1,
+            static_cast<size_t>(std::floor(static_cast<double>(trim_percentile) * static_cast<double>(sorted_n.size()))));
+        std::nth_element(sorted_n.begin(), sorted_n.begin() + static_cast<std::ptrdiff_t>(cut_idx), sorted_n.end());
+        const float thresh2 = sorted_n[cut_idx];
+
+        train_pts.reserve(samples.size());
+        for (size_t i = 0; i < samples.size(); ++i) {
+            if (norms[i] <= thresh2) train_pts.push_back(samples[i]);
+        }
+    }
+    const std::vector<Vec2f>& pts = train_pts.size() >= static_cast<size_t>(num_centroids)
+                                        ? train_pts
+                                        : samples;
+
+    const size_t n = pts.size();
     const size_t k = static_cast<size_t>(num_centroids);
 
-    // Deterministic farthest-point seeding (reproducible, handles outliers cleanly)
-    cb.centroids_fp[0] = samples[0];
-    std::vector<float> min_d2(n, std::numeric_limits<float>::max());
+    // Deterministic k-means++ seeding (probability proportional to D(x)^2).
+    // Unlike farthest-point (argmax), k-means++ allocates centroids proportional to
+    // probability mass instead of letting isolated heavy-tailed outliers steal clusters.
+    std::mt19937 rng(12345u + static_cast<uint32_t>(num_centroids));
+    cb.centroids_fp[0] = pts[rng() % n];
+    std::vector<double> min_d2(n, std::numeric_limits<double>::max());
+
     for (size_t c = 1; c < k; ++c) {
-        size_t best_s = c % n;
-        float best_val = -1.0f;
+        double sum_d2 = 0.0;
         for (size_t i = 0; i < n; ++i) {
-            const float d2 = sq_dist_2d(samples[i], cb.centroids_fp[c - 1]);
+            const double d2 = static_cast<double>(sq_dist_2d(pts[i], cb.centroids_fp[c - 1]));
             if (d2 < min_d2[i]) min_d2[i] = d2;
-            if (min_d2[i] > best_val) {
-                best_val = min_d2[i];
-                best_s = i;
+            sum_d2 += min_d2[i];
+        }
+        if (sum_d2 <= 1e-12) {
+            cb.centroids_fp[c] = pts[c % n];
+            continue;
+        }
+        std::uniform_real_distribution<double> udist(0.0, sum_d2);
+        const double target = udist(rng);
+        double cum = 0.0;
+        size_t chosen = n - 1;
+        for (size_t i = 0; i < n; ++i) {
+            cum += min_d2[i];
+            if (cum >= target) {
+                chosen = i;
+                break;
             }
         }
-        cb.centroids_fp[c] = samples[best_s];
+        cb.centroids_fp[c] = pts[chosen];
     }
 
     // Lloyd iterations
@@ -150,7 +192,7 @@ inline Codebook2D train_codebook_2d(const std::vector<Vec2f>& samples,
             float best_d2 = std::numeric_limits<float>::max();
             size_t best_c = 0;
             for (size_t c = 0; c < k; ++c) {
-                const float d2 = sq_dist_2d(samples[i], cb.centroids_fp[c]);
+                const float d2 = sq_dist_2d(pts[i], cb.centroids_fp[c]);
                 if (d2 < best_d2) {
                     best_d2 = d2;
                     best_c = c;
@@ -160,8 +202,8 @@ inline Codebook2D train_codebook_2d(const std::vector<Vec2f>& samples,
                 assign[i] = best_c;
                 changed = true;
             }
-            sums[best_c][0] += samples[i][0];
-            sums[best_c][1] += samples[i][1];
+            sums[best_c][0] += pts[i][0];
+            sums[best_c][1] += pts[i][1];
             counts[best_c]++;
         }
 
@@ -485,63 +527,76 @@ struct AttentionLutBank {
     Codebook2D cb_v;
     QlutCdfBinner s_binner;
 
-    // Resident Bank B Tables (4 KB each in BRAM/URAM)
+    // Resident Bank B Tables (4 KB each in BRAM/URAM) + compact per-row/per-bin BF16 scales
+    // Per-row/per-bin scaling preserves full 8-bit INT8 resolution across small-norm Q rows
+    // and low-probability Softmax bins (total scale registers = 128 B + 64 B = 192 B on-chip).
     std::array<int8_t, CQ_ATTN * CK_ATTN> t_qk_i8{};        // 64 x 64 x 1 B = 4,096 B
-    float scale_qk = 1.0f;
+    std::array<uint16_t, CQ_ATTN> scale_qk_row_bf16{};      // 64 x 2 B = 128 B
 
     std::array<int8_t, CS_BINS * CV_ATTN * V_DIM> t_sv_i8{}; // 32 x 64 x 2 x 1 B = 4,096 B
-    float scale_sv = 1.0f;
+    std::array<uint16_t, CS_BINS> scale_sv_bin_bf16{};       // 32 x 2 B = 64 B
 
     void build_tables() {
-        // Build T_QK[i, j] = C_Q[i] . C_K[j]
-        float max_qk = 1e-6f;
-        std::array<float, CQ_ATTN * CK_ATTN> qk_fp{};
+        // Build T_QK[i, j] = C_Q[i] . C_K[j] with per-row BF16 scaling
         for (int i = 0; i < CQ_ATTN; ++i) {
+            std::array<float, CK_ATTN> row_fp{};
+            float row_max = 1e-6f;
             for (int j = 0; j < CK_ATTN; ++j) {
                 const float dp = cb_q.centroids_fp[static_cast<size_t>(i)][0] *
                                  cb_k.centroids_fp[static_cast<size_t>(j)][0] +
                                  cb_q.centroids_fp[static_cast<size_t>(i)][1] *
                                  cb_k.centroids_fp[static_cast<size_t>(j)][1];
-                qk_fp[static_cast<size_t>(i * CK_ATTN + j)] = dp;
-                max_qk = std::max(max_qk, std::abs(dp));
+                row_fp[static_cast<size_t>(j)] = dp;
+                row_max = std::max(row_max, std::abs(dp));
+            }
+            const float s = row_max / 127.0f;
+            scale_qk_row_bf16[static_cast<size_t>(i)] = float_to_bf16(s);
+            const float inv_s = 1.0f / std::max(bf16_to_float(scale_qk_row_bf16[static_cast<size_t>(i)]), 1e-9f);
+            for (int j = 0; j < CK_ATTN; ++j) {
+                int q = static_cast<int>(std::lround(row_fp[static_cast<size_t>(j)] * inv_s));
+                t_qk_i8[static_cast<size_t>(i * CK_ATTN + j)] = static_cast<int8_t>(std::clamp(q, -127, 127));
             }
         }
-        scale_qk = max_qk / 127.0f;
-        const float inv_qk = 1.0f / scale_qk;
-        for (size_t i = 0; i < qk_fp.size(); ++i) {
-            int q = static_cast<int>(std::lround(qk_fp[i] * inv_qk));
-            t_qk_i8[i] = static_cast<int8_t>(std::clamp(q, -127, 127));
-        }
 
-        // Build T_SV[b, j, d] = bin_center[b] * C_V[j, d]
-        float max_sv = 1e-6f;
-        std::array<float, CS_BINS * CV_ATTN * V_DIM> sv_fp{};
+        // Build T_SV[b, j, d] = bin_center[b] * C_V[j, d] with per-bin BF16 scaling
         for (int b = 0; b < CS_BINS; ++b) {
             const float sb = s_binner.bin_centers[static_cast<size_t>(b)];
+            std::array<float, CV_ATTN * V_DIM> bin_fp{};
+            float bin_max = 1e-7f;
             for (int j = 0; j < CV_ATTN; ++j) {
                 for (int d = 0; d < V_DIM; ++d) {
                     const float val = sb * cb_v.centroids_fp[static_cast<size_t>(j)][d];
+                    const size_t local = static_cast<size_t>(j * V_DIM + d);
+                    bin_fp[local] = val;
+                    bin_max = std::max(bin_max, std::abs(val));
+                }
+            }
+            const float s = bin_max / 127.0f;
+            scale_sv_bin_bf16[static_cast<size_t>(b)] = float_to_bf16(s);
+            const float inv_s = 1.0f / std::max(bf16_to_float(scale_sv_bin_bf16[static_cast<size_t>(b)]), 1e-9f);
+            for (int j = 0; j < CV_ATTN; ++j) {
+                for (int d = 0; d < V_DIM; ++d) {
+                    const size_t local = static_cast<size_t>(j * V_DIM + d);
                     const size_t idx = static_cast<size_t>((b * CV_ATTN + j) * V_DIM + d);
-                    sv_fp[idx] = val;
-                    max_sv = std::max(max_sv, std::abs(val));
+                    int q = static_cast<int>(std::lround(bin_fp[local] * inv_s));
+                    t_sv_i8[idx] = static_cast<int8_t>(std::clamp(q, -127, 127));
                 }
             }
         }
-        scale_sv = max_sv / 127.0f;
-        const float inv_sv = 1.0f / scale_sv;
-        for (size_t i = 0; i < sv_fp.size(); ++i) {
-            int q = static_cast<int>(std::lround(sv_fp[i] * inv_sv));
-            t_sv_i8[i] = static_cast<int8_t>(std::clamp(q, -127, 127));
-        }
     }
 
-    inline int8_t lookup_qk_i8(uint8_t q_idx, uint8_t k_idx) const {
-        return t_qk_i8[static_cast<size_t>(q_idx) * CK_ATTN + k_idx];
+    inline float lookup_qk(uint8_t q_idx, uint8_t k_idx) const {
+        const int8_t q = t_qk_i8[static_cast<size_t>(q_idx) * CK_ATTN + k_idx];
+        return static_cast<float>(q) * bf16_to_float(scale_qk_row_bf16[q_idx]);
     }
 
-    inline Vec2i8 lookup_sv_i8(uint8_t s_bin, uint8_t v_idx) const {
+    inline Vec2f lookup_sv(uint8_t s_bin, uint8_t v_idx) const {
         const size_t base = (static_cast<size_t>(s_bin) * CV_ATTN + v_idx) * V_DIM;
-        return Vec2i8{t_sv_i8[base], t_sv_i8[base + 1]};
+        const float s = bf16_to_float(scale_sv_bin_bf16[s_bin]);
+        return Vec2f{
+            static_cast<float>(t_sv_i8[base]) * s,
+            static_cast<float>(t_sv_i8[base + 1]) * s
+        };
     }
 };
 

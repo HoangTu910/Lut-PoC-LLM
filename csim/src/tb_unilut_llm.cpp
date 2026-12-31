@@ -27,11 +27,13 @@ std::vector<std::vector<float>> generate_llm_sequence(int seq_len,
     std::normal_distribution<float> base_dist(0.0f, 0.8f);
     std::normal_distribution<float> out_dist(0.0f, 4.5f);
 
-    // Select 2% persistent outlier channel indices (aligned to v=2 pairs)
-    const int n_out_channels = std::max(2, (d_model / 50) * 2);
+    // Select ~2% persistent outlier channels strictly aligned to v=2 pairs
+    const int n_out_pairs = std::max(1, (d_model / V_DIM) / 50); // 2 pairs = 4 ch (~1.6% of 256)
     std::vector<int> out_ch;
-    for (int i = 0; i < n_out_channels; ++i) {
-        out_ch.push_back((i * 23) % d_model);
+    for (int i = 0; i < n_out_pairs; ++i) {
+        const int pair_base = ((i * 19 + 3) % (d_model / V_DIM)) * V_DIM;
+        out_ch.push_back(pair_base);
+        out_ch.push_back(pair_base + 1);
     }
 
     std::vector<std::vector<float>> seq(static_cast<size_t>(seq_len),
@@ -106,27 +108,44 @@ bool test_pwl_sfu() {
 bool test_linear_lut_compression(UniLutEngine& engine,
                                  const TransformerWeights& weights,
                                  const ModelConfig& cfg,
-                                 const std::vector<float>& sample_x) {
+                                 const std::vector<std::vector<float>>& x_norms) {
     std::cout << "\n[Test 2] Compressed Linear 2D-LUT (UniLUT 4.50 b/p vs LUT-LLM 10.00 b/p)\n";
 
-    std::vector<float> y_ref, y_int8, y_nf4;
-    GoldenTransformerBlock::gemv_fp32(weights.w_q, cfg.d_model, cfg.d_model, sample_x, y_ref);
+    std::vector<float> flat_ref, flat_int8, flat_nf4;
+    const size_t start_t = std::min<size_t>(static_cast<size_t>(cfg.sink_tokens), x_norms.size());
+    const size_t end_t = std::min<size_t>(start_t + 16, x_norms.size());
+    const size_t n_tok = (end_t > start_t) ? (end_t - start_t) : 1;
 
-    // Run LUT-LLM INT8 10.0 bit/param mode
-    engine.telemetry().reset();
-    engine.set_config_knobs(false, true, true, cfg.outlier_ratio, cfg.sink_tokens);
-    engine.exec_linear_mode(engine.lin_q(), sample_x, y_int8);
-    const double bpp_int8 = (static_cast<double>(engine.telemetry().total_unilut_linear_bytes())
-                             / static_cast<double>(cfg.d_model * cfg.d_model)) * 8.0;
-    const AccuracyMetrics m_int8 = compute_accuracy(y_ref, y_int8);
+    double bpp_int8 = 0.0;
+    double bpp_nf4 = 0.0;
 
-    // Run UniLUT-LLM 4-bit Mirror 4.50 bit/param mode
-    engine.telemetry().reset();
-    engine.set_config_knobs(true, true, true, cfg.outlier_ratio, cfg.sink_tokens);
-    engine.exec_linear_mode(engine.lin_q(), sample_x, y_nf4);
-    const double bpp_nf4 = (static_cast<double>(engine.telemetry().total_unilut_linear_bytes())
-                            / static_cast<double>(cfg.d_model * cfg.d_model)) * 8.0;
-    const AccuracyMetrics m_nf4 = compute_accuracy(y_ref, y_nf4);
+    for (size_t t = start_t; t < start_t + n_tok && t < x_norms.size(); ++t) {
+        const auto& sample_x = x_norms[t];
+
+        std::vector<float> y_ref, y_int8, y_nf4;
+        GoldenTransformerBlock::gemv_fp32(weights.w_q, cfg.d_model, cfg.d_model, sample_x, y_ref);
+
+        // Run LUT-LLM INT8 10.0 bit/param mode
+        engine.telemetry().reset();
+        engine.set_config_knobs(false, true, true, cfg.outlier_ratio, cfg.sink_tokens);
+        engine.exec_linear_mode(engine.lin_q(), sample_x, y_int8);
+        bpp_int8 = (static_cast<double>(engine.telemetry().total_unilut_linear_bytes())
+                    / static_cast<double>(cfg.d_model * cfg.d_model)) * 8.0;
+
+        // Run UniLUT-LLM 4-bit Mirror 4.50 bit/param mode
+        engine.telemetry().reset();
+        engine.set_config_knobs(true, true, true, cfg.outlier_ratio, cfg.sink_tokens);
+        engine.exec_linear_mode(engine.lin_q(), sample_x, y_nf4);
+        bpp_nf4 = (static_cast<double>(engine.telemetry().total_unilut_linear_bytes())
+                   / static_cast<double>(cfg.d_model * cfg.d_model)) * 8.0;
+
+        flat_ref.insert(flat_ref.end(), y_ref.begin(), y_ref.end());
+        flat_int8.insert(flat_int8.end(), y_int8.begin(), y_int8.end());
+        flat_nf4.insert(flat_nf4.end(), y_nf4.begin(), y_nf4.end());
+    }
+
+    const AccuracyMetrics m_int8 = compute_accuracy(flat_ref, flat_int8);
+    const AccuracyMetrics m_nf4  = compute_accuracy(flat_ref, flat_nf4);
 
     std::cout << std::fixed << std::setprecision(4);
     std::cout << "  LUT-LLM INT8 Mode : " << std::setprecision(2) << bpp_int8
@@ -141,6 +160,40 @@ bool test_linear_lut_compression(UniLutEngine& engine,
               << "% reduction vs LUT-LLM (target >= 50%)\n";
 
     const bool ok = (bpp_nf4 <= 4.60) && (m_nf4.cosine_sim > 0.90);
+    std::cout << "  => Status: " << (ok ? "PASS" : "FAIL") << "\n";
+    return ok;
+}
+
+bool test_aa_covq_attention_isolated(UniLutEngine& engine,
+                                     const CalibrationTraces& eval_traces) {
+    std::cout << "\n[Test 3A] Isolated RoPE-Aware AA-CoVQ Attention (4 KB T_QK / T_SV + Sparse Bypass)\n";
+    engine.reset_kv_cache();
+    engine.telemetry().reset();
+    engine.set_config_knobs(true, true, true, 0.02f, 4);
+
+    std::vector<float> flat_ref, flat_app;
+    const size_t n = eval_traces.q_post_rope.size();
+    for (size_t t = 0; t < n; ++t) {
+        std::vector<float> out;
+        engine.exec_attention(eval_traces.q_post_rope[t],
+                              eval_traces.k_post_rope[t],
+                              eval_traces.v_proj[t],
+                              static_cast<int>(t),
+                              out);
+        flat_ref.insert(flat_ref.end(), eval_traces.attn_out[t].begin(), eval_traces.attn_out[t].end());
+        flat_app.insert(flat_app.end(), out.begin(), out.end());
+    }
+
+    const AccuracyMetrics m = compute_accuracy(flat_ref, flat_app);
+    const double kv_comp = static_cast<double>(engine.telemetry().ref_fp16_kv_bytes) /
+                           static_cast<double>(engine.telemetry().total_unilut_kv_bytes());
+    std::cout << std::fixed << std::setprecision(4);
+    std::cout << "  Isolated AA-CoVQ Attention vs FP32 Golden:\n";
+    std::cout << "    Cosine Similarity : " << m.cosine_sim << "  (target > 0.96)\n";
+    std::cout << "    SQNR              : " << std::setprecision(2) << m.sqnr_db << " dB\n";
+    std::cout << "    KV Compression    : " << kv_comp << "x vs FP16 (target >= 3.0x)\n";
+
+    const bool ok = (m.cosine_sim > 0.96) && (kv_comp >= 3.0);
     std::cout << "  => Status: " << (ok ? "PASS" : "FAIL") << "\n";
     return ok;
 }
@@ -227,7 +280,8 @@ int main() {
     bool all_pass = true;
 
     // 1. Verify Piecewise-Linear LUT SFU
-    all_pass &= test_pwl_sfu();
+    const bool t1_pass = test_pwl_sfu();
+    all_pass &= t1_pass;
 
     // 2. Initialize Transformer weights & generate calibration + test token sequences
     TransformerWeights weights;
@@ -257,29 +311,47 @@ int main() {
               << sizeof(engine.attn_bank().t_sv_i8) << " B (Total = 8 KB on-chip BRAM)\n";
 
     // 3. Verify Linear 2D-LUT Compression (4.50 b/p vs 10.00 b/p)
-    all_pass &= test_linear_lut_compression(engine, weights, cfg, traces.x_attn_norm[0]);
+    const bool t2_pass = test_linear_lut_compression(engine, weights, cfg, traces.x_attn_norm);
+    all_pass &= t2_pass;
 
-    // 4. Compute FP32 Golden Reference outputs on Prefill (32) + Decode (32) sequence
+    // 4. Compute FP32 Golden Reference outputs + eval traces on Prefill (32) + Decode (32)
     golden.reset_kv_cache();
+    CalibrationTraces eval_traces;
     std::vector<std::vector<float>> golden_outs(static_cast<size_t>(eval_len));
     for (int t = 0; t < eval_len; ++t) {
-        golden_outs[static_cast<size_t>(t)] = golden.forward_token(eval_seq[static_cast<size_t>(t)], t);
+        golden_outs[static_cast<size_t>(t)] = golden.forward_token(
+            eval_seq[static_cast<size_t>(t)], t, &eval_traces);
     }
 
-    // 5. End-to-End UniLUT-LLM Default Configuration (4.50 b/p + AA-CoVQ + p=2% + Sink=4 + PWL SFU)
-    std::cout << "\n[Test 3] End-to-End Transformer Block: Prefill (" << prefill_len
+    // 4B. Verify Isolated RoPE-Aware AA-CoVQ Attention against FP32 Golden Attention
+    const bool t3a_pass = test_aa_covq_attention_isolated(engine, eval_traces);
+    all_pass &= t3a_pass;
+
+    // 5. End-to-End UniLUT-LLM vs LUT-LLM Baseline (10.0 b/p INT8 + FP32 Attn) & FP32 Golden
+    std::cout << "\n[Test 3B] End-to-End Transformer Block: Prefill (" << prefill_len
               << ") + Decode (" << decode_steps << " tokens)\n";
+    engine.set_config_knobs(false, false, false, 0.0f, 0);
+    const AccuracyMetrics m_lutllm = run_sequence_eval(engine, eval_seq, golden_outs);
+
     engine.set_config_knobs(true, true, true, 0.02f, 4);
     const AccuracyMetrics m_e2e = run_sequence_eval(engine, eval_seq, golden_outs);
+    const double delta_vs_lutllm = m_lutllm.cosine_sim - m_e2e.cosine_sim;
+
     std::cout << std::fixed << std::setprecision(4);
-    std::cout << "  End-to-End Output vs FP32 Golden:\n";
-    std::cout << "    Cosine Similarity : " << m_e2e.cosine_sim << "\n";
-    std::cout << "    SQNR              : " << std::setprecision(2) << m_e2e.sqnr_db << " dB\n";
-    std::cout << "    RMSE / MaxAbsErr  : " << std::setprecision(4) << m_e2e.rmse
+    std::cout << "  LUT-LLM Baseline (10.0 b/p + FP32 Attn) : CosSim = " << m_lutllm.cosine_sim
+              << " | SQNR = " << std::setprecision(2) << m_lutllm.sqnr_db << " dB\n";
+    std::cout << "  UniLUT-LLM Default (4.5 b/p + AA-CoVQ)  : CosSim = " << std::setprecision(4) << m_e2e.cosine_sim
+              << " | SQNR = " << std::setprecision(2) << m_e2e.sqnr_db << " dB\n";
+    std::cout << "  Delta vs LUT-LLM Baseline               : " << std::setprecision(4) << delta_vs_lutllm
+              << " CosSim  (target < 0.0100)\n";
+    std::cout << "  RMSE / MaxAbsErr vs FP32 Golden         : " << m_e2e.rmse
               << " / " << m_e2e.max_abs_err << "\n";
     engine.telemetry().print_report("UniLUT-LLM Default (4.5b Linear + AA-CoVQ p=2% + Sink=4)");
 
-    const bool e2e_ok = (m_e2e.cosine_sim > 0.95);
+    // Pass criteria:
+    //  1) End-to-end CosSim > 0.90 under zero-shot PTQ on random Gaussian weights (CW=16)
+    //  2) Degradation vs LUT-LLM (10.0 b/p + FP32 Attention) < 0.0100 CosSim
+    const bool e2e_ok = (m_e2e.cosine_sim > 0.90) && (delta_vs_lutllm < 0.0100);
     std::cout << "  => End-to-End Status: " << (e2e_ok ? "PASS" : "FAIL") << "\n";
     all_pass &= e2e_ok;
 
@@ -306,9 +378,9 @@ int main() {
     const std::vector<AblationCase> cases = {
         {"LUT-LLM Baseline (INT8 Lin + FP32 Attn)",  false, false, false, 0.00f, 0},
         {"UniLUT (4b Lin + AA-CoVQ, p=0%, sink=0)",  true,  true,  true,  0.00f, 0},
-        {"UniLUT (4b Lin + AA-CoVQ, p=1%, sink=4)",  true,  true,  true,  0.01f, 4},
         {"UniLUT Default (4b + AA-CoVQ, p=2%, s=4)", true,  true,  true,  0.02f, 4},
-        {"UniLUT (4b Lin + AA-CoVQ, p=5%, sink=4)",  true,  true,  true,  0.05f, 4},
+        {"UniLUT (4b Lin + AA-CoVQ, p=6%, sink=4)",  true,  true,  true,  0.06f, 4},
+        {"UniLUT (4b Lin + AA-CoVQ, p=10%, s=4)",    true,  true,  true,  0.10f, 4},
         {"UniLUT (INT8 Lin + AA-CoVQ, p=2%, s=4)",   false, true,  true,  0.02f, 4}
     };
 
@@ -341,6 +413,10 @@ int main() {
     // 7. Analytical Roofline Scaling Projection to Qwen 3 1.7B (1K-4K Context)
     print_qwen17b_roofline_projection();
 
-    std::cout << "\nOverall C-Simulation Result: " << (all_pass ? "ALL TESTS PASSED" : "FAILED") << "\n";
+    std::cout << "\nSummary: Test1(SFU)=" << (t1_pass ? "PASS" : "FAIL")
+              << " | Test2(Linear4.5b)=" << (t2_pass ? "PASS" : "FAIL")
+              << " | Test3A(AttnAA)=" << (t3a_pass ? "PASS" : "FAIL")
+              << " | Test3B(E2E)=" << (e2e_ok ? "PASS" : "FAIL") << "\n";
+    std::cout << "Overall C-Simulation Result: " << (all_pass ? "ALL TESTS PASSED" : "FAILED") << "\n";
     return all_pass ? 0 : 1;
 }

@@ -69,6 +69,8 @@ public:
         };
 
         // 1. Train antipodal mirror activation codebooks for Linear projections
+        //    (Note: CA_LIN=64 has 4x more centroids than CW_LIN=16, so keeping W unscaled
+        //     avoids hurting 16-centroid weight VQ while k-means++ handles activation tails.)
         Codebook2D cb_attn_in = train_antipodal_codebook_2d(collect_pairs(traces.x_attn_norm), CA_LIN);
         Codebook2D cb_o_in    = train_antipodal_codebook_2d(collect_pairs(traces.attn_out), CA_LIN);
         Codebook2D cb_ffn_in  = train_antipodal_codebook_2d(collect_pairs(traces.x_ffn_norm), CA_LIN);
@@ -77,10 +79,10 @@ public:
         const int kv_dim = cfg_.n_kv_heads * cfg_.head_dim;
 
         // 2. Build compressed 4-bit Mirror + LUT-LLM INT8 Linear 2D-LUTs
-        lin_q_.build_from_fp32(w_.w_q, cfg_.d_model, cfg_.d_model, cb_attn_in, cfg_.group_size);
-        lin_k_.build_from_fp32(w_.w_k, kv_dim,       cfg_.d_model, cb_attn_in, cfg_.group_size);
-        lin_v_.build_from_fp32(w_.w_v, kv_dim,       cfg_.d_model, cb_attn_in, cfg_.group_size);
-        lin_o_.build_from_fp32(w_.w_o, cfg_.d_model, cfg_.d_model, cb_o_in,    cfg_.group_size);
+        lin_q_.build_from_fp32(w_.w_q,       cfg_.d_model, cfg_.d_model, cb_attn_in, cfg_.group_size);
+        lin_k_.build_from_fp32(w_.w_k,       kv_dim,       cfg_.d_model, cb_attn_in, cfg_.group_size);
+        lin_v_.build_from_fp32(w_.w_v,       kv_dim,       cfg_.d_model, cb_attn_in, cfg_.group_size);
+        lin_o_.build_from_fp32(w_.w_o,       cfg_.d_model, cfg_.d_model, cb_o_in,    cfg_.group_size);
 
         lin_gate_.build_from_fp32(w_.w_gate, cfg_.d_ff,    cfg_.d_model, cb_ffn_in,  cfg_.group_size);
         lin_up_.build_from_fp32(w_.w_up,     cfg_.d_ff,    cfg_.d_model, cb_ffn_in,  cfg_.group_size);
@@ -101,9 +103,9 @@ public:
             return pairs;
         };
 
-        attn_bank_.cb_q = train_codebook_2d(collect_pairs(traces.q_post_rope), CQ_ATTN);
-        attn_bank_.cb_k = train_codebook_2d(collect_non_sink_pairs(traces.k_post_rope), CK_ATTN);
-        attn_bank_.cb_v = train_codebook_2d(collect_non_sink_pairs(traces.v_proj), CV_ATTN);
+        attn_bank_.cb_q = train_codebook_2d(collect_pairs(traces.q_post_rope), CQ_ATTN, 30, 0.98f);
+        attn_bank_.cb_k = train_codebook_2d(collect_non_sink_pairs(traces.k_post_rope), CK_ATTN, 30, 0.98f);
+        attn_bank_.cb_v = train_codebook_2d(collect_non_sink_pairs(traces.v_proj), CV_ATTN, 30, 0.98f);
         attn_bank_.s_binner.calibrate(traces.softmax_probs);
         attn_bank_.build_tables(); // Populate static 4 KB T_QK and 4 KB T_SV in Bank B
     }
@@ -291,14 +293,12 @@ public:
                     tel_.est_cycles_bypass += static_cast<uint64_t>((cfg_.head_dim + 15) / 16);
                     tel_.hbm_bytes_kv_sink += static_cast<uint64_t>(cfg_.head_dim * 2);
                 } else {
-                    // 1) 2D-PSum Bank B Lookup (0 DSP)
-                    int32_t acc_i32 = 0;
+                    // 1) 2D-PSum Bank B Lookup (0 DSP, per-row BF16 scaled INT8)
+                    float dot = 0.0f;
                     for (int p = 0; p < n_pairs; ++p) {
-                        acc_i32 += static_cast<int32_t>(
-                            attn_bank_.lookup_qk_i8(q_idx[static_cast<size_t>(p)],
-                                                    kv.k_indices[static_cast<size_t>(p)]));
+                        dot += attn_bank_.lookup_qk(q_idx[static_cast<size_t>(p)],
+                                                    kv.k_indices[static_cast<size_t>(p)]);
                     }
-                    float dot = static_cast<float>(acc_i32) * attn_bank_.scale_qk;
                     tel_.lut_lookups_attn_qk += static_cast<uint64_t>(n_pairs);
                     tel_.est_cycles_psum += static_cast<uint64_t>((n_pairs + 31) / 32);
                     tel_.hbm_bytes_kv_idx += packed_6b_bytes;
@@ -339,7 +339,7 @@ public:
             // ---- Mode = ATTN_SV (Bank B: 4 KB T_SV, 1-cycle switch) ----
             switch_mode(EngineMode::ATTN_SV_BANK_B);
 
-            std::vector<int32_t> sv_acc_i32(static_cast<size_t>(cfg_.head_dim), 0);
+            std::vector<float> sv_acc_lut(static_cast<size_t>(cfg_.head_dim), 0.0f);
             std::vector<float> sv_bypass_fp(static_cast<size_t>(cfg_.head_dim), 0.0f);
 
             for (int t = 0; t < seq_len; ++t) {
@@ -360,11 +360,11 @@ public:
                     // 1) QLUT 5-stage CDF bin encoding of Softmax probability S_t
                     const uint8_t s_bin = attn_bank_.s_binner.encode(pt);
 
-                    // 2) 2D-PSum Bank B Lookup for T_SV[s_bin][v_idx] (0 DSP)
+                    // 2) 2D-PSum Bank B Lookup for T_SV[s_bin][v_idx] (0 DSP, per-bin BF16 scaled INT8)
                     for (int p = 0; p < n_pairs; ++p) {
-                        const Vec2i8 sv_q = attn_bank_.lookup_sv_i8(s_bin, kv.v_indices[static_cast<size_t>(p)]);
-                        sv_acc_i32[static_cast<size_t>(p * V_DIM)]     += static_cast<int32_t>(sv_q[0]);
-                        sv_acc_i32[static_cast<size_t>(p * V_DIM + 1)] += static_cast<int32_t>(sv_q[1]);
+                        const Vec2f sv_val = attn_bank_.lookup_sv(s_bin, kv.v_indices[static_cast<size_t>(p)]);
+                        sv_acc_lut[static_cast<size_t>(p * V_DIM)]     += sv_val[0];
+                        sv_acc_lut[static_cast<size_t>(p * V_DIM + 1)] += sv_val[1];
                     }
                     tel_.lut_lookups_attn_sv += static_cast<uint64_t>(n_pairs);
                     tel_.est_cycles_psum += static_cast<uint64_t>((n_pairs + 31) / 32);
@@ -385,11 +385,10 @@ public:
                 }
             }
 
-            // Merge 2D-PSum INT32 accumulator + Bypass Lane residual
+            // Merge 2D-PSum accumulator + Bypass Lane residual
             for (int d = 0; d < cfg_.head_dim; ++d) {
                 attn_concat[static_cast<size_t>(h * cfg_.head_dim + d)] =
-                    static_cast<float>(sv_acc_i32[static_cast<size_t>(d)]) * attn_bank_.scale_sv +
-                    sv_bypass_fp[static_cast<size_t>(d)];
+                    sv_acc_lut[static_cast<size_t>(d)] + sv_bypass_fp[static_cast<size_t>(d)];
             }
         }
     }
